@@ -696,6 +696,11 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
 
 ### `apply`
 
+> Added 2026-12-22 17:50: `crate::backup` is merged. Call
+> `backup::log_change(paths, knob, path, &serde_json::Value)`; the detail is a
+> JSON value. `backup::new_backup_batch_at` and `backup::log_change_at` take a
+> frozen clock, which the write cases need (`now` on each line).
+
 - Goal: the knob, backup, sync and route writes match the recorded trees.
 - Files: `src/apply.rs`, `tests/golden_write.rs`.
 - Contract: port `apply_context_file, new_backup_batch, backup_file,
@@ -753,6 +758,14 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
 
 ### `wire`
 
+> Added 2026-12-22 17:50: `watch.rs` carries private copies of
+> `terminal_size` and `paint_background_line`. Replace the first with
+> `crate::term::terminal_size`. Replace the second with
+> `crate::render::paint_background_line` once card `render-table` makes it
+> `pub`; if it is not `pub`, report that as a question instead of editing
+> `render.rs`. Spawn exactly one `quota` refresher per state dir and keep its
+> receiver alive.
+>
 > Amended 2026-12-22 17:30: `args.rs` is finished by card `args`. This card owns `src/main.rs` and `tests/golden_cli.rs`, adds `frame()` (delta refresh, `build`, `render` from memory) and installs the SIGINT handler that sets `watch::INTERRUPTED`.
 
 
@@ -1064,6 +1077,9 @@ under Current context). Another session keeps editing ai-pace, so
 | `golden-gen-write` | `808cde53` | `python3 ai-pace-rs/tests/golden/gen_write.py --check && test $(wc -l < .../write_cases.jsonl) -eq 8` | exit 0, 8 cases match; orchestrator rerun after rebase |
 | `term` | `00a87ce5` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test term` | exit 0, 4 passed; orchestrator rerun; port matches Python `shutil.get_terminal_size(fallback=(120, 24))` precedence |
 | `parity-util` | `ab22277a` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test parity_util` | exit 0, 12 passed; orchestrator rerun |
+| `quota-snapshot` | `74cdd94c` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test snapshot` | exit 0, 9 passed; orchestrator rerun |
+| `watch-loop` | `29ad49e3` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test watch` | exit 0, 7 passed; orchestrator rerun |
+| `backup` | `ad561367` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test backup` | exit 0, 6 passed; orchestrator rerun |
 | `golden-gen-read` | `9bf615e8` | `python3 ai-pace-rs/tests/golden/gen.py --check` | exit 0, `golden files match`; 28 state, 952 render, 30 usage, 20 cli, 2 watch cases; largest file 2.66 MB |
 
 ## Review notes
