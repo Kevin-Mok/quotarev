@@ -3,6 +3,7 @@
 
 pub mod apply;
 pub mod args;
+pub mod backup;
 pub mod bench;
 pub mod build;
 pub mod cache;
@@ -14,6 +15,7 @@ pub mod pace;
 pub mod paths;
 pub mod quota;
 pub mod render;
+pub mod snapshot;
 pub mod term;
 pub mod types;
 pub mod usage;

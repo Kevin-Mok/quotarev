@@ -300,7 +300,12 @@ in `scaffold`; later cards only fill their own files.
 | 4 | `apply` | `src/apply.rs`, `tests/golden_write.rs` | `types`, `golden-gen-write` |
 | 4 | `revert-history` | `src/history.rs`, `tests/golden_history.rs` | `types`, `golden-gen-write` |
 | 5 | `build` | `src/build.rs`, `src/bench.rs`, `tests/golden_state.rs` | `pace-core`, `usage-opencode` |
-| 6 | `watch` | `src/watch.rs`, `src/term.rs`, `tests/watch.rs` | `build`, `render-table`, `quota` |
+| 2 | `watch-loop` | `src/watch.rs`, `tests/watch.rs` | `scaffold` |
+| 2 | `term` | `src/term.rs`, `tests/term.rs` | `scaffold` |
+| 2 | `parity-util` | `tests/common/mod.rs`, `tests/parity_util.rs` | `scaffold` |
+| 2 | `backup` | `src/backup.rs`, `tests/backup.rs` | `scaffold` |
+| 2 | `quota-snapshot` | `src/snapshot.rs`, `tests/snapshot.rs` | `scaffold` |
+| 2 | `args` | `src/args.rs`, `tests/args.rs` | `scaffold` |
 | 6 | `wire` | `src/main.rs`, `src/args.rs`, `tests/golden_cli.rs` | all above |
 | 7 | `bench` | `scripts/executable_ai-pace-rs-build`, `scripts/executable_ai-pace-rs-bench`, `docs/ai-pace-rs.md`, `docs/smoke-tests.md`, `README.md` | nothing for the scripts and docs; its done-check needs `wire` |
 
@@ -613,9 +618,12 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
 
 ### `quota`
 
+> Amended 2026-12-22 17:30: the snapshot cache (`Snapshot`, `load_snapshot`, `fetch_snapshot`, `spawn_refresher`, `quota-snapshot.json`) moved to card `quota-snapshot`. This card keeps only what it says about `src/quota.rs`.
+
+
 - Goal: `free_flash_guard` matches Python and the snapshot cache serves stale
   readings without a network call.
-- Files: `src/quota.rs`, `tests/golden_quota.rs`, `tests/quota_snapshot.rs`.
+- Files: `src/quota.rs`, `tests/golden_quota.rs`.
 - Contract: port `_row_tokens, _free_buffer_reset_until, detect_free_quota,
   _is_free_limit_error, parse_free_flash_catalog, _read_free_flash_cache,
   _write_free_flash_cache, free_flash_guard`. The catalog fetch is injectable:
@@ -632,7 +640,7 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
   fetch through a fake `quota_bin` script; the 6 h catalog TTL is honored;
   `read_only` never writes.
 - Done-check (unverified):
-  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_quota --test quota_snapshot`
+  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_quota`
   exits 0.
 - Commit: `feat(ai-pace-rs): port free-flash guard and quota snapshot`
 
@@ -702,6 +710,9 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
 
 ### `revert-history`
 
+> Amended 2026-12-22 17:30: run after `backup` merges and call `crate::backup` for the history and backup paths instead of re-implementing them.
+
+
 - Goal: history, revert and export match the recorded trees.
 - Files: `src/history.rs`, `tests/golden_history.rs`.
 - Contract: port `show_history, revert_last` and, from
@@ -714,6 +725,9 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
 - Commit: `feat(ai-pace-rs): port history, revert and export`
 
 ### `watch`
+
+> Amended 2026-12-22 17:30: replaced by `watch-loop` plus the `frame()` wiring in `wire`. Do not run this card.
+
 
 - Goal: two frames match Python's frame bytes and the loop never blocks on the
   refresher.
@@ -735,8 +749,11 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
 
 ### `wire`
 
+> Amended 2026-12-22 17:30: `args.rs` is finished by card `args`. This card owns `src/main.rs` and `tests/golden_cli.rs`, adds `frame()` (delta refresh, `build`, `render` from memory) and installs the SIGINT handler that sets `watch::INTERRUPTED`.
+
+
 - Goal: every CLI case matches Python's stdout, stderr and exit code.
-- Files: `src/main.rs`, `src/args.rs`, `tests/golden_cli.rs`.
+- Files: `src/main.rs`, `tests/golden_cli.rs`.
 - Contract: `main` dispatches as Python `main` does. Write flags (`--apply`,
   `--revert`, `--sync-if-due`, `--route-opencode`) exit 2 with
   `ai-pace-rs: write flags need AI_PACE_RS_HOME until switch-over` when
@@ -785,6 +802,173 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
   exits 0.
 - Commit: `feat(ai-pace-rs): add build and benchmark scripts`
 
+## Cards added 2026-12-22 17:30 (swarm to 10)
+
+These six cards need neither `types` nor the golden generators. `lib.rs`
+already declares `backup` and `snapshot`. Each is one worker.
+
+### `parity-util`
+
+- Goal: every golden test compares JSON one way, from one shared helper.
+- Files: `ai-pace-rs/tests/common/mod.rs`, `ai-pace-rs/tests/parity_util.rs`.
+  Forbidden: every other path. No new dependencies.
+- Contract, all `pub` in `tests/common/mod.rs`:
+  - `fn assert_json_eq(actual: &serde_json::Value, expected: &serde_json::Value)`
+    panics with the JSON pointer of the first difference. Two numbers are
+    equal when `abs(a - b) <= 1e-9 * max(1.0, abs(b))`, so `1` equals `1.0`.
+    Objects compare by key set, then per key; arrays by length, then per
+    index; anything else by `==`.
+  - `fn golden_dir() -> std::path::PathBuf` returns
+    `concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden")`.
+  - `fn golden_lines(name: &str) -> Vec<serde_json::Value>` parses each line
+    of `golden_dir()/name`; a missing file panics with the path.
+  - `fn strip_volatile(value: serde_json::Value) -> serde_json::Value` removes
+    the keys `generated_at, generated_ts, ts, time, checked_at, refreshedAt,
+    at` at every depth.
+  - `fn temp_home(tag: &str) -> std::path::PathBuf` creates and returns a new
+    directory `ai-pace-rs-<tag>-<pid>-<counter>` under `std::env::temp_dir()`.
+- Steps: write the helper; write `parity_util.rs` with `mod common;`; run it.
+- RED then GREEN: RED: `cargo test --test parity_util` exits 101, `mod common`
+  unresolved. GREEN: `1` vs `1.0` equal; `0.1 + 0.2` vs `0.3` equal; `1` vs `2`
+  panics inside `std::panic::catch_unwind` with a pointer ending `/`;
+  `{"a":{"ts":1,"b":2}}` strips to `{"a":{"b":2}}`.
+- Done-check (unverified):
+  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test parity_util`
+  exits 0.
+- Commit: `test(ai-pace-rs): add the shared parity helpers`
+
+### `term`
+
+- Goal: `terminal_size` returns what Python returns.
+- Files: `ai-pace-rs/src/term.rs`, `ai-pace-rs/tests/term.rs`. Forbidden: every
+  other path.
+- Contract: `pub fn terminal_size() -> (u16, u16)` ports Python
+  `terminal_size` in `dot_local/bin/executable_ai-pace`: ioctl `TIOCGWINSZ`
+  through `libc` when stdout is a TTY, otherwise exactly Python's fallback,
+  including any environment variables it reads.
+- Steps: read Python `terminal_size`; port it; write the test.
+- RED then GREEN: RED: `cargo test --test term` exits 101. GREEN: under
+  `cargo test`, where stdout is not a TTY, the result equals the fallback the
+  Python function returns for a non-TTY; a second case sets the environment
+  variables Python reads and expects the matching values.
+- Done-check (unverified):
+  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test term`
+  exits 0.
+- Commit: `feat(ai-pace-rs): port terminal size`
+
+### `watch-loop`
+
+- Goal: the repaint loop writes Python's frame bytes and returns 130 on
+  interrupt.
+- Files: `ai-pace-rs/src/watch.rs`, `ai-pace-rs/tests/watch.rs`. Forbidden:
+  every other path.
+- Contract: port Python `watch_dashboard` without `execv`:
+  `pub static INTERRUPTED: std::sync::atomic::AtomicBool;`
+  `pub fn watch_dashboard(render_once: &mut dyn FnMut() -> Result<String, String>, interval: f64, plain: bool, out: &mut dyn std::io::Write, sleep: &mut dyn FnMut(f64), is_tty: bool, alt_screen: bool) -> u32`.
+  Same escape sequences as Python: `\x1b[?1049h` on entry and `\x1b[?1049l` on
+  exit when `is_tty && alt_screen`; `\x1b[H\x1b[2J` before each frame on a
+  TTY; fill to `rows - 1` lines with the blank line; error frames
+  `⚠️ Refresh failed: <err>` (`! Refresh failed: <err>` when `plain`). When
+  `INTERRUPTED` is set, the loop exits and returns 130. Colors use the Python
+  `TERMINAL_BASE` and `TERMINAL_RESET` strings and `paint_background_line`
+  behavior; `plain` or `NO_COLOR` set disables them.
+- Steps: read Python `watch_dashboard` and `paint_background_line`; port;
+  write tests with an in-memory writer and a fake `sleep` that stops after N
+  frames.
+- RED then GREEN: RED: `cargo test --test watch` exits 101. GREEN: non-TTY
+  with 2 frames writes exactly `frame\nframe\n`; TTY output starts with
+  `\x1b[?1049h`, each frame starts with `\x1b[H\x1b[2J`, ends with
+  `\x1b[?1049l`, and has `rows - 1` lines; a failing closure writes the
+  error frame and keeps looping; setting `INTERRUPTED` from the fake `sleep`
+  returns 130.
+- Done-check (unverified):
+  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test watch`
+  exits 0.
+- Commit: `feat(ai-pace-rs): port the watch loop`
+
+### `backup`
+
+- Goal: backups, atomic writes and history lines land exactly where Python
+  puts them.
+- Files: `ai-pace-rs/src/backup.rs`, `ai-pace-rs/tests/backup.rs`. Forbidden:
+  every other path.
+- Contract: port Python `atomic_write`, `new_backup_batch`, `backup_file` and
+  `log_change`, each taking `paths: &crate::paths::Paths` and using
+  `paths.state_dir` for `backups/` and `history.jsonl`. Timestamps come from
+  `chrono` in the same format Python writes. Return types mirror Python:
+  `backup_file` returns the backup path Python returns.
+- Steps: read the four Python functions; port; write tests under
+  `common::temp_home("backup")` with `Paths` built by
+  `AI_PACE_RS_STATE_DIR`.
+- RED then GREEN: RED: `cargo test --test backup` exits 101. GREEN:
+  `atomic_write` creates parent directories and replaces a file's content;
+  `backup_file` copies into `<state_dir>/backups/<batch>/` and returns that
+  path; `log_change` appends one JSON object per call with Python's keys;
+  `new_backup_batch` names batches in Python's format.
+- Done-check (unverified):
+  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test backup`
+  exits 0.
+- Commit: `feat(ai-pace-rs): port backups and change log`
+
+### `quota-snapshot`
+
+- Goal: fresh and stale quota readings are served from disk, and a background
+  thread refreshes them.
+- Files: `ai-pace-rs/src/snapshot.rs`, `ai-pace-rs/tests/snapshot.rs`.
+  Forbidden: every other path.
+- Contract: `quota-snapshot.json` in `paths.state_dir` holds
+  `{"fetched_at": <unix seconds>, "payload": <quota-axi output>}` and is
+  replaced by write-to-temp-then-rename.
+  `pub enum Snapshot { Fresh(serde_json::Value), Stale(serde_json::Value, f64), Missing }`.
+  `pub fn load_snapshot(paths: &crate::paths::Paths, now: f64) -> Snapshot`:
+  `Fresh` under 60 s, else `Stale` with its age; unparsable file is `Missing`.
+  `pub fn fetch_snapshot(paths: &Paths) -> Result<Value, String>` runs
+  `paths.quota_bin --json --max-age 30s` with a 60 s timeout, fails when
+  stdout is not a JSON object, and writes the file on success.
+  `pub fn spawn_refresher(paths: Paths, every: std::time::Duration, sender: std::sync::mpsc::Sender<Value>) -> std::thread::JoinHandle<()>`
+  loops fetch, send, sleep, and stops when the channel is closed.
+  `paths.quota_file`, when set, replaces the subprocess: `load_snapshot`
+  reads that file as the payload with no age limit.
+- Steps: port nothing; this is new code. Write tests first.
+- RED then GREEN: RED: `cargo test --test snapshot` exits 101. GREEN: a fake
+  `quota_bin` script written by the test prints an object and appends to a
+  counter file: `Missing` then `fetch_snapshot` writes the file once; a fresh
+  file is served by `load_snapshot` with the counter unchanged; a file 61 s
+  old is `Stale`; a script that exits 1 gives `Err` and leaves the old file;
+  `quota_file` set skips the script.
+- Done-check (unverified):
+  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test snapshot`
+  exits 0.
+- Commit: `feat(ai-pace-rs): add the quota snapshot cache`
+
+### `args`
+
+- Goal: the flag parser accepts and rejects exactly what Python argparse does,
+  with the same exit code and message shape.
+- Files: `ai-pace-rs/src/args.rs`, `ai-pace-rs/tests/args.rs`. Forbidden:
+  every other path.
+- Contract: finish `src/args.rs` from the `scaffold` card.
+  `pub fn parse(argv: &[String]) -> Result<Args, ArgError>`,
+  `pub fn help() -> &'static str`, `pub struct ArgError { pub message: String }`.
+  Bare `--watch` is 1.0 s and bare `--export-history` is
+  `$HOME/.local/state/ai-pace/usage-history.json`; `--kimi-bench` aliases
+  `--model-bench`. Errors: `--watch` with `--once`; `--mobile` with `--wide`;
+  a non-positive or non-numeric `--watch` value; a missing value; an unknown
+  flag. Each message starts `ai-pace-rs: error:` and the caller exits 2.
+  `help()` is the Python docstring flag list with `ai-pace` replaced by
+  `ai-pace-rs` and `[SECONDS]` described as `default 1s`.
+- Steps: run `python3 dot_local/bin/executable_ai-pace --watch 0`,
+  `--mobile --wide`, `--watch --once`, `--bogus`, `--model` with no value;
+  copy each stderr message's shape into the tests; then port
+  `positive_watch_seconds` and the parser.
+- RED then GREEN: RED: `cargo test --test args` exits 101. GREEN: a
+  table-driven test covers every flag, both aliases, both bare defaults, the
+  five errors, and `help()`.
+- Done-check (unverified):
+  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test args`
+  exits 0.
+- Commit: `feat(ai-pace-rs): finish the flag parser`
+
 ## Checklist
 
 - [x] Record `git status --short` and the sha256 of the three Python sources
@@ -792,15 +976,17 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
 - [x] Commit this plan and `prompts/ai-pace-rs.md` with subject
       `docs(plan): add ai-pace-rs`, then push: `bc49651b`, pushed.
 - [x] Wave 1: `scaffold`.
-- [ ] Wave 2: `golden-gen-read`, `golden-gen-write`, `types`, `width` in
-      parallel, one worktree each. `types` goes GREEN only after
-      `golden-gen-read` merges.
-- [ ] Wave 3: `pace-core`, `context`, `usage-opencode`, `usage-claude`,
-      `quota`, `render-table`, `render-mobile`, `apply`, `revert-history`,
-      `bench` in parallel, one worktree each.
+- [x] Wave 2a: `width` merged.
+- [ ] Wave 2b, 10 workers in total (the user's explicit cap, 2026-12-22
+      17:30): `golden-gen-read`, `golden-gen-write`, `types`, `bench`, `term`,
+      `watch-loop`, `parity-util`, `backup`, `quota-snapshot`, `args`. `types`
+      goes GREEN only after `golden-gen-read` merges.
+- [ ] Wave 3, after `types` and both generators merge: `pace-core`, `context`,
+      `usage-opencode`, `usage-claude`, `quota`, `render-table`,
+      `render-mobile`, `apply`, `revert-history` (after `backup` too).
 - [ ] Wave 4: `build`.
-- [ ] Wave 5: `watch`, then `wire`; `bench` done-check; run `refresh-config`
-      so the two `executable_` scripts install.
+- [ ] Wave 5: `wire`; `bench` done-check; run `refresh-config` so the two
+      `executable_` scripts install.
 - [ ] Record benchmark evidence and the final sha256 comparison under
       Verification evidence.
 
