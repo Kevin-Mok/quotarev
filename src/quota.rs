@@ -9,7 +9,7 @@
 
 use crate::backup::atomic_write;
 use crate::paths::Paths;
-use crate::types::{FlashLimits, FlashQuota, FreeFlash, LimitEstimate};
+use crate::types::{FlashLimits, FlashQuota, FreeFlash, LimitEstimate, UsageRow};
 use chrono::{DateTime, SecondsFormat, Utc};
 use rusqlite::{Connection, ErrorCode, OpenFlags};
 use serde::Serialize;
@@ -221,6 +221,58 @@ fn base_quota(checked: bool, reason: String) -> FlashQuota {
         retry_after_s: None,
         source: None,
     }
+}
+
+/// Free-Flash usage counters from cached [`UsageRow`]s.
+///
+/// A row carries the parsed model, tokens and one bool per SQL `LIKE`, but not
+/// the raw `finish` or `error` object, and [`crate::usage::read_rows`] drops
+/// rows without a tokens object. So this reducer cannot equal
+/// [`detect_free_quota`]: it counts every token-bearing free-Flash row instead
+/// of only `stop`/`tool-calls`/`length` finishes, cannot see quota errors or
+/// retry windows, and returns `checked: false` with an explicit reason instead
+/// of claiming a clear. Counters only; the session database remains the only
+/// authoritative quota source.
+pub fn detect_free_quota_from_rows(now: f64, rows: &[UsageRow]) -> FlashQuota {
+    let since_ms = ((now - 86_400.0) * 1000.0) as i64;
+    let buffer_lo_ms = (now * 1000.0) as i64 - 30 * 60 * 1000;
+    let mut quota = base_quota(
+        false,
+        "cached rows cannot see free Flash quota errors".to_string(),
+    );
+    let mut buffer_tokens = 0;
+    let mut buffer_steps = 0;
+    for row in rows {
+        if !is_free_flash_row(row) {
+            continue;
+        }
+        let tokens = row_tokens_total(row);
+        if row.created_ms > since_ms {
+            quota.steps_24h += 1;
+            quota.tokens_24h += tokens;
+        }
+        if row.created_ms > buffer_lo_ms {
+            buffer_steps += 1;
+            buffer_tokens += tokens;
+        }
+    }
+    quota.buffer_steps_30m = buffer_steps;
+    quota.buffer_tokens_30m = buffer_tokens;
+    quota
+}
+
+/// `true` when the row's parsed `model.id` is the free Flash model.
+fn is_free_flash_row(row: &UsageRow) -> bool {
+    row.model.rsplit_once('/').map(|(_, id)| id) == Some(FREE_FLASH_MODEL_ID)
+}
+
+/// Python `_row_tokens` over a parsed row.
+fn row_tokens_total(row: &UsageRow) -> i64 {
+    row.tokens.input
+        + row.tokens.output
+        + row.tokens.reasoning
+        + row.tokens.cache_read
+        + row.tokens.cache_write
 }
 
 /// Python `detect_free_quota`: scan `session_message` for the newest free

@@ -4,9 +4,15 @@
 //! Every case builds its own SQLite database and state directory under
 //! `std::env::temp_dir()`; nothing here reads or writes the live
 //! `~/.local/share/opencode/opencode.db` or `~/.cache/ai-pace/`.
+//!
+//! The last test is the card `usage-rows` parity check: rows fed from the cache
+//! reproduce the database-direct loaders for every committed fixture database.
+
+mod common;
 
 use ai_pace_rs::cache;
 use ai_pace_rs::paths::Paths;
+use ai_pace_rs::quota;
 use ai_pace_rs::types::UsageRow;
 use ai_pace_rs::usage::{self, RowPred};
 use std::path::{Path, PathBuf};
@@ -240,4 +246,106 @@ fn truncated_kimi_map_is_recounted_after_a_day() {
     cache::refresh(&fx.paths, now + 1000);
     let recounted = cache::read_cache(&fx.paths).expect("cache exists");
     assert_eq!(recounted.kimi_all_time.len(), 2, "Kimi map recounted");
+}
+
+/// `tests/golden/gen.py`'s `FIXTURE_NOW.timestamp()`.
+const GOLDEN_NOW: f64 = 1_797_361_200.0;
+
+/// The committed fixture databases under `tests/golden/fixtures/`.
+const GOLDEN_FIXTURES: &[&str] = &[
+    "empty",
+    "rolling",
+    "opendesign",
+    "kimi",
+    "free-limit",
+    "malformed",
+];
+
+/// Copies one golden fixture database into a throwaway state tree.
+fn golden_fixture(name: &str) -> (Fixture, String) {
+    let fx = fixture(name);
+    let label = format!("fixtures/{name}.db");
+    std::fs::copy(common::golden_dir().join(&label), &fx.paths.opencode_db)
+        .expect("copy fixture database");
+    (fx, label)
+}
+
+/// Card `usage-rows`: every `_from_rows` reducer fed from `read_rows` equals its
+/// database-direct twin, and so do the cache-fed loaders.
+#[test]
+fn cached_rows_reproduce_the_database_direct_loaders() {
+    let now = GOLDEN_NOW;
+    let now_ms = (now * 1000.0) as i64;
+    for name in GOLDEN_FIXTURES {
+        let (fx, label) = golden_fixture(name);
+        let db = &fx.paths.opencode_db;
+        let all_rows = usage::read_rows(db, i64::MIN, RowPred::All);
+
+        assert_eq!(
+            usage::workload_from_rows(now, &all_rows, &label),
+            usage::workload(now, db, &label),
+            "{name}: workload_from_rows"
+        );
+        assert_eq!(
+            usage::go_flash_spend_from_rows(now, &all_rows, &label),
+            usage::go_flash_spend(now, db, &label),
+            "{name}: go_flash_spend_from_rows"
+        );
+        assert_eq!(
+            usage::opendesign_spend_from_rows(now, &all_rows, &label),
+            usage::opendesign_spend(now, db, &label),
+            "{name}: opendesign_spend_from_rows"
+        );
+
+        let file = cache::refresh_all(&fx.paths, now_ms);
+        assert_same_rows(&file.rows, &full_parse(db, now_ms), name);
+        assert_eq!(
+            usage::workload_from_rows(now, &file.rows, &label),
+            usage::workload(now, db, &label),
+            "{name}: cached workload"
+        );
+        assert_eq!(
+            usage::go_flash_spend_from_rows(now, &file.rows, &label),
+            usage::go_flash_spend(now, db, &label),
+            "{name}: cached go flash"
+        );
+        assert_eq!(
+            usage::opendesign_spend_from_rows(now, &file.rows, &label),
+            usage::opendesign_spend(now, db, &label),
+            "{name}: cached opendesign"
+        );
+        assert_eq!(
+            usage::kimi_all_time_from_map(&file.kimi_all_time),
+            usage::kimi_all_time(db).expect("kimi all time is readable"),
+            "{name}: kimi_all_time_from_map"
+        );
+    }
+}
+
+/// Card `usage-rows`: the row-based quota reducer reports counters only.
+///
+/// `fixtures/free-limit.db` carries two tokenless quota errors and one step
+/// whose `finish` is `error`. [`UsageRow`] holds neither, so the reducer counts
+/// one more step than `detect_free_quota` and refuses to claim a clear rather
+/// than inventing a verdict it cannot see.
+#[test]
+fn quota_from_rows_reports_counters_without_claiming_a_verdict() {
+    let now = GOLDEN_NOW;
+    let (fx, _) = golden_fixture("free-limit");
+    let db = &fx.paths.opencode_db;
+    let rows = usage::read_rows(db, i64::MIN, RowPred::All);
+    let from_rows = quota::detect_free_quota_from_rows(now, &rows);
+
+    assert_eq!(from_rows.steps_24h, 4, "every token-bearing free step");
+    assert_eq!(from_rows.tokens_24h, 4200, "1000 + 2000 + 500 + 700");
+    assert_eq!(from_rows.buffer_steps_30m, 2, "the 500 and 700 token steps");
+    assert_eq!(from_rows.buffer_tokens_30m, 1200);
+    assert!(!from_rows.checked, "rows cannot see quota errors");
+    assert!(!from_rows.exhausted);
+    assert_eq!(from_rows.hits_24h, 0, "error rows are invisible to rows");
+
+    let direct = quota::detect_free_quota(now, Some(db.as_path()));
+    assert_eq!(direct.steps_24h, 3, "finish-filtered, pinned by golden_usage");
+    assert_eq!(direct.tokens_24h, 3500);
+    assert!(direct.checked, "the session database scan is authoritative");
 }

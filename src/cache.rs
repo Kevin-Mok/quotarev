@@ -175,6 +175,12 @@ fn upsert(rows: &mut Vec<UsageRow>, incoming: Vec<UsageRow>) {
 /// scan runs when the last one is at least 15 s old, and the Kimi map is
 /// rebuilt when the last recount is at least a day old.
 pub fn refresh(paths: &Paths, now_ms: i64) -> Vec<UsageRow> {
+    refresh_all(paths, now_ms).rows
+}
+
+/// Refreshes the cache and returns it with both the windowed rows and the
+/// all-time Kimi map, so a caller can build a frame without touching SQLite.
+pub fn refresh_all(paths: &Paths, now_ms: i64) -> CacheFile {
     let _lock = take_lock(paths);
     let db = &paths.opencode_db;
     let db_path = db.to_string_lossy().to_string();
@@ -213,5 +219,5 @@ pub fn refresh(paths: &Paths, now_ms: i64) -> Vec<UsageRow> {
         cache.watermark_ms = cache.watermark_ms.max(newest);
     }
     let _ = write_cache(paths, &cache);
-    cache.rows
+    cache
 }

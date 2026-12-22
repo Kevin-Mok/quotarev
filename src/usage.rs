@@ -372,38 +372,51 @@ fn overnight(created_ms: i64) -> bool {
 /// `db_label` is echoed as `db_path`, so a caller that resolved the database
 /// through a seam keeps the exact string Python would print.
 pub fn workload(now: f64, db: &Path, db_label: &str) -> Workload {
-    let mut result = Workload {
+    let mut result = empty_workload(db_label);
+    if db_label.is_empty() || !db.is_file() {
+        result.error = Some("opencode.db not found".to_string());
+        return result;
+    }
+    let since_3d = ((now - 3.0 * DAY_SECONDS) * 1000.0) as i64;
+    let rows = match query_rows(db, since_3d, RowPred::All) {
+        Ok(rows) => rows,
+        Err(err) => {
+            result.error = Some(err);
+            return result;
+        }
+    };
+    let kimi = match kimi_all_time(db) {
+        Ok(kimi) => kimi,
+        Err(err) => {
+            result.error = Some(err);
+            return result;
+        }
+    };
+    let mut reduced = workload_from_rows(now, &rows, db_label);
+    reduced.kimi_spend = Some(kimi);
+    reduced
+}
+
+/// Empty `load_opencode_workload` result carrying the echoed database label.
+fn empty_workload(db_label: &str) -> Workload {
+    Workload {
         db_path: db_label.to_string(),
         available: false,
         windows: BTreeMap::new(),
         model_spend_24h: BTreeMap::new(),
         kimi_spend: None,
         error: None,
-    };
-    if db_label.is_empty() || !db.is_file() {
-        result.error = Some("opencode.db not found".to_string());
-        return result;
     }
-    match open_workload(now, db) {
-        Ok((windows, model_spend, kimi)) => {
-            result.windows = windows;
-            result.model_spend_24h = model_spend;
-            result.kimi_spend = Some(kimi);
-            result.available = true;
-        }
-        Err(err) => result.error = Some(err),
-    }
-    result
 }
 
-/// The three pieces a successful workload parse produces.
-type WorkloadParts = (
-    BTreeMap<String, UsageWindow>,
-    BTreeMap<String, Spend>,
-    Spend,
-);
-
-fn open_workload(now: f64, db: &Path) -> Result<WorkloadParts, String> {
+/// Reduces already-read rows into `load_opencode_workload`'s result.
+///
+/// The `24h`/`3d` windows and the hybrid day/night split ignore rows older than
+/// three days, exactly as the database-direct time filter does. Every Kimi row
+/// present is summed into `kimi_spend`: a caller holding the all-time Kimi map
+/// replaces that field with [`kimi_all_time_from_map`] so rows aged out of the
+/// cache still count.
+pub fn workload_from_rows(now: f64, rows: &[UsageRow], db_label: &str) -> Workload {
     let since_3d = ((now - 3.0 * DAY_SECONDS) * 1000.0) as i64;
     let since_24h = ((now - DAY_SECONDS) * 1000.0) as i64;
 
@@ -415,20 +428,20 @@ fn open_workload(now: f64, db: &Path) -> Result<WorkloadParts, String> {
     rolling.insert(KIMI_MODEL.to_string(), SpendAcc::new());
     rolling.insert(MINIMAX_M4.to_string(), SpendAcc::new());
 
-    for row in query_rows(db, since_3d, RowPred::All)? {
+    for row in rows {
         if row.created_ms > since_3d {
-            acc_3d.add(&row);
+            acc_3d.add(row);
+            if overnight(row.created_ms) {
+                add_tokens(&mut hybrid_night, &row.tokens);
+            } else {
+                add_tokens(&mut hybrid_day, &row.tokens);
+            }
         }
         if row.created_ms > since_24h {
-            acc_24h.add(&row);
+            acc_24h.add(row);
             if let Some(spend) = rolling.get_mut(&row.model) {
                 spend.add(&row.tokens, row.cost);
             }
-        }
-        if overnight(row.created_ms) {
-            add_tokens(&mut hybrid_night, &row.tokens);
-        } else {
-            add_tokens(&mut hybrid_day, &row.tokens);
         }
     }
 
@@ -460,8 +473,14 @@ fn open_workload(now: f64, db: &Path) -> Result<WorkloadParts, String> {
         model_spend.insert(model.clone(), spend.finish(rates));
     }
 
-    let kimi = kimi_all_time(db)?;
-    Ok((windows, model_spend, kimi))
+    Workload {
+        db_path: db_label.to_string(),
+        available: true,
+        windows,
+        model_spend_24h: model_spend,
+        kimi_spend: Some(kimi_spend_from_rows(rows)),
+        error: None,
+    }
 }
 
 /// One `24h` or `3d` bucket of Python `acc`.
@@ -509,100 +528,169 @@ impl WindowAcc {
 
 /// The all-time Kimi total: no time window, so it is never aged out.
 pub fn kimi_all_time(db: &Path) -> Result<Spend, String> {
+    Ok(kimi_spend_from_rows(&query_rows(
+        db,
+        i64::MIN,
+        RowPred::KimiLike,
+    )?))
+}
+
+/// Reduces Kimi rows to the all-time total; rows may come from any window.
+fn kimi_spend_from_rows(rows: &[UsageRow]) -> Spend {
     let mut acc = SpendAcc::new();
-    for row in query_rows(db, i64::MIN, RowPred::KimiLike)? {
-        if row.model != KIMI_MODEL {
+    for row in rows {
+        if !row.raw_flags.kimi_k3_1_pro || row.model != KIMI_MODEL {
             continue;
         }
-        acc.tokens = Tokens {
-            input: acc.tokens.input + row.tokens.input,
-            cache_read: acc.tokens.cache_read + row.tokens.cache_read,
-            cache_write: acc.tokens.cache_write + row.tokens.cache_write,
-            output: acc.tokens.output + row.tokens.output,
-            reasoning: acc.tokens.reasoning + row.tokens.reasoning,
-        };
+        add_tokens(&mut acc.tokens, &row.tokens);
         acc.steps += 1;
         acc.db_cost += row.cost;
     }
-    Ok(acc.finish(&KIMI_RATES))
+    acc.finish(&KIMI_RATES)
+}
+
+/// The all-time Kimi total from the cache's id-to-tokens map.
+///
+/// The cache keeps one entry per Kimi row id so a row aged out of the 32-day
+/// window still counts. The map carries no database cost, so `db_cost` is zero;
+/// `cost_usd` is the list-rate cost of the summed tokens.
+pub fn kimi_all_time_from_map(map: &BTreeMap<String, Tokens>) -> Spend {
+    let mut tokens = zero_tokens();
+    for row in map.values() {
+        add_tokens(&mut tokens, row);
+    }
+    Spend {
+        cost_usd: token_cost(&tokens, &KIMI_RATES),
+        total_tokens: total_tokens(&tokens),
+        steps: map.len() as i64,
+        db_cost: 0.0,
+        tokens,
+    }
 }
 
 /// Python `load_go_flash_spend`: paid `opencode-go` DeepSeek Flash events from
 /// the last 32 days.
 pub fn go_flash_spend(now: f64, db: &Path, db_label: &str) -> GoFlashUsage {
-    let mut result = GoFlashUsage {
-        available: false,
-        events: Vec::new(),
-        error: None,
-    };
+    let mut result = empty_go_flash_spend();
     if db_label.is_empty() || !db.is_file() {
         result.error = Some("opencode.db not found".to_string());
         return result;
     }
     let since_ms = ((now - 32.0 * DAY_SECONDS) * 1000.0) as i64;
     match query_rows(db, since_ms, RowPred::All) {
-        Ok(rows) => {
-            for row in rows {
-                if !row.raw_flags.deepseek_v4_1_flash {
-                    continue;
-                }
-                if model_key(&row.model).as_deref() != Some(GO_FLASH) {
-                    continue;
-                }
-                let cost = token_cost(&row.tokens, &DEEPSEEK_FLASH_RATES);
-                if cost > 0.0 {
-                    result.events.push([row.created_ms as f64 / 1000.0, cost]);
-                }
-            }
-            result.available = true;
+        Ok(rows) => go_flash_spend_from_rows(now, &rows, db_label),
+        Err(err) => {
+            result.error = Some(err);
+            result
         }
-        Err(err) => result.error = Some(err),
     }
+}
+
+/// Empty `load_go_flash_spend` result.
+fn empty_go_flash_spend() -> GoFlashUsage {
+    GoFlashUsage {
+        available: false,
+        events: Vec::new(),
+        error: None,
+    }
+}
+
+/// Reduces already-read rows into `load_go_flash_spend`'s result.
+///
+/// Rows are filtered on the `deepseek-v4.1-flash` LIKE flag carried by
+/// [`UsageRow`], the parsed model key, and the 32-day window.
+pub fn go_flash_spend_from_rows(now: f64, rows: &[UsageRow], db_label: &str) -> GoFlashUsage {
+    let mut result = empty_go_flash_spend();
+    if db_label.is_empty() {
+        result.error = Some("opencode.db not found".to_string());
+        return result;
+    }
+    let since_ms = ((now - 32.0 * DAY_SECONDS) * 1000.0) as i64;
+    for row in rows {
+        if row.created_ms <= since_ms {
+            continue;
+        }
+        if !row.raw_flags.deepseek_v4_1_flash {
+            continue;
+        }
+        if model_key(&row.model).as_deref() != Some(GO_FLASH) {
+            continue;
+        }
+        let cost = token_cost(&row.tokens, &DEEPSEEK_FLASH_RATES);
+        if cost > 0.0 {
+            result.events.push([row.created_ms as f64 / 1000.0, cost]);
+        }
+    }
+    result.available = true;
     result
 }
 
-/// Python `load_opendesign_spend`: local `opendesign/*` spend events from the
-/// last 7 days, with the recorded total rounded to six decimals.
+/// Python `load_opendesign_spend`: local `opendesign/*` spend events from
+/// the last 7 days, with the recorded total rounded to six decimals.
 pub fn opendesign_spend(now: f64, db: &Path, db_label: &str) -> OpenDesignUsage {
-    let mut result = OpenDesignUsage {
-        available: false,
-        events: Vec::new(),
-        spend_7d: 0.0,
-        spend_7d_usd: 0.0,
-        error: None,
-    };
+    let mut result = empty_opendesign_spend();
     if db_label.is_empty() || !db.is_file() {
         result.error = Some("opencode.db not found".to_string());
         return result;
     }
     let since_ms = ((now - 7.0 * DAY_SECONDS) * 1000.0) as i64;
     match query_rows(db, since_ms, RowPred::All) {
-        Ok(rows) => {
-            let mut spend = 0.0;
-            for row in rows {
-                if !row.raw_flags.opendesign {
-                    continue;
-                }
-                let Some(key) = model_key(&row.model) else {
-                    continue;
-                };
-                if !key.starts_with("opendesign/") {
-                    continue;
-                }
-                let mut cost = row.cost;
-                if cost <= 0.0 {
-                    cost = token_cost(&row.tokens, &DEEPSEEK_FLASH_RATES);
-                }
-                if cost > 0.0 {
-                    result.events.push([row.created_ms as f64 / 1000.0, cost]);
-                    spend += cost;
-                }
-            }
-            result.spend_7d = round_6(spend);
-            result.spend_7d_usd = result.spend_7d;
-            result.available = true;
+        Ok(rows) => opendesign_spend_from_rows(now, &rows, db_label),
+        Err(err) => {
+            result.error = Some(err);
+            result
         }
-        Err(err) => result.error = Some(err),
     }
+}
+
+/// Empty `load_opendesign_spend` result.
+fn empty_opendesign_spend() -> OpenDesignUsage {
+    OpenDesignUsage {
+        available: false,
+        events: Vec::new(),
+        spend_7d: 0.0,
+        spend_7d_usd: 0.0,
+        error: None,
+    }
+}
+
+/// Reduces already-read rows into `load_opendesign_spend`'s result.
+///
+/// Rows are filtered on the `opendesign` LIKE flag, the `opendesign/` model
+/// prefix, and the 7-day window; a row without a recorded cost falls back to
+/// its list-rate cost, exactly as the database-direct loader does.
+pub fn opendesign_spend_from_rows(now: f64, rows: &[UsageRow], db_label: &str) -> OpenDesignUsage {
+    let mut result = empty_opendesign_spend();
+    if db_label.is_empty() {
+        result.error = Some("opencode.db not found".to_string());
+        return result;
+    }
+    let since_ms = ((now - 7.0 * DAY_SECONDS) * 1000.0) as i64;
+    let mut spend = 0.0;
+    for row in rows {
+        if row.created_ms <= since_ms {
+            continue;
+        }
+        if !row.raw_flags.opendesign {
+            continue;
+        }
+        let Some(key) = model_key(&row.model) else {
+            continue;
+        };
+        if !key.starts_with("opendesign/") {
+            continue;
+        }
+        let mut cost = row.cost;
+        if cost <= 0.0 {
+            cost = token_cost(&row.tokens, &DEEPSEEK_FLASH_RATES);
+        }
+        if cost > 0.0 {
+            result.events.push([row.created_ms as f64 / 1000.0, cost]);
+            spend += cost;
+        }
+    }
+    result.spend_7d = round_6(spend);
+    result.spend_7d_usd = result.spend_7d;
+    result.available = true;
     result
 }
