@@ -680,6 +680,13 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
 
 ### `build`
 
+> Added 2026-12-22 18:25, interfaces from the merged cards: `types::UsageData`
+> has fields `claude`, `workload` (serialized as `opencode`), `go_flash`,
+> `opendesign`, all typed by `src/types.rs`. The `pace` helpers return
+> structs; `claude_local_pace` returns `ClaudeLocalPace` with `pace_source` and
+> `projected_remaining_pct`. Where Python emits `None` and a helper returns an
+> empty string, `build` must still emit `null` in the state, as the goldens do.
+
 - Goal: `build` produces the same state as Python for the same inputs.
 - Files: `src/build.rs`, `src/bench.rs`, `tests/golden_state.rs`.
 - Contract: `pub struct BuildInputs { now: f64, local: DateTime<Toronto>,
@@ -763,8 +770,10 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
 > `crate::term::terminal_size`. Replace the second with
 > `crate::render::paint_background_line` once card `render-table` makes it
 > `pub`; if it is not `pub`, report that as a question instead of editing
-> `render.rs`. Spawn exactly one `quota` refresher per state dir and keep its
-> receiver alive. Dedupe after `context`, `pace-core` and `render-table`
+> `render.rs`. Build each frame from `cache::refresh_all` and the
+> `_from_rows` loaders from card `usage-rows`; never call the database-direct
+> loaders or `detect_free_quota` on the frame path. Spawn exactly one `quota`
+> refresher per state dir and keep its receiver alive. Dedupe after `context`, `pace-core` and `render-table`
 > merge: `context.rs` holds private copies of `free_pool_line`,
 > `free_flash_limits_summary`, `_fmt_token_count`, `_fmt_tokens_short` and
 > `TRACK_LABELS`; point them at `crate::pace`. You may edit `src/context.rs`,
@@ -824,6 +833,37 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
   `scripts/executable_ai-pace-rs-build && scripts/executable_ai-pace-rs-bench --runs 10`
   exits 0.
 - Commit: `feat(ai-pace-rs): add build and benchmark scripts`
+
+## Card added 2026-12-22 18:25: feed the frame from the cache
+
+### `usage-rows`
+
+- Goal: the loaders compute from cached rows, so a frame never queries SQLite,
+  and cache-fed results equal the database-direct results.
+- Files: `ai-pace-rs/src/usage.rs`, `ai-pace-rs/src/cache.rs`,
+  `ai-pace-rs/src/quota.rs`, `ai-pace-rs/tests/golden_usage.rs`,
+  `ai-pace-rs/tests/cache.rs`. Forbidden: every other path.
+- Contract: split each loader into read and reduce.
+  `pub fn workload_from_rows(now: f64, rows: &[UsageRow], db_label: &str) -> Workload`,
+  `pub fn go_flash_spend_from_rows(now: f64, rows: &[UsageRow], db_label: &str) -> GoFlashUsage`,
+  `pub fn opendesign_spend_from_rows(now: f64, rows: &[UsageRow], db_label: &str) -> OpenDesignUsage`,
+  `pub fn kimi_all_time_from_map(map: &BTreeMap<String, Tokens>) -> Spend`.
+  The existing `workload`, `kimi_all_time`, `go_flash_spend` and
+  `opendesign_spend` become `read_rows` plus the `_from_rows` function, with
+  unchanged output. In `cache.rs`, `pub fn refresh_all(paths: &Paths, now_ms: i64) -> CacheFile`
+  returns the refreshed cache with rows and the Kimi map; `refresh` stays as a
+  wrapper returning `cache.rows`. In `quota.rs`, add
+  `pub fn detect_free_quota_from_rows(now: f64, rows: &[UsageRow]) -> FlashQuota`
+  and make `detect_free_quota` call it. `UsageRow` already carries one bool per
+  SQL `LIKE`; the reducers filter on those bools.
+- RED then GREEN: RED: a test that calls `workload_from_rows` fails to compile.
+  GREEN: for every fixture database, each `_from_rows` result on
+  `read_rows(..., RowPred::All)` equals its database-direct twin, and every
+  golden usage case still passes.
+- Done-check (unverified):
+  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_usage --test cache --test golden_quota`
+  exits 0.
+- Commit: `feat(ai-pace-rs): compute usage from cached rows`
 
 ## Cards added 2026-12-22 17:30 (swarm to 10)
 
@@ -1092,6 +1132,7 @@ under Current context). Another session keeps editing ai-pace, so
 | `usage-claude` | `ddbfc399` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_claude --test claude_cache` | exit 0, 1 + 5 passed; orchestrator rerun after rebase |
 | `usage-opencode` | `7bbb59a3` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_usage --test cache` | exit 0, 2 golden + 6 cache tests; orchestrator rerun after rebase. Known gaps: a SQLite read error returns no rows instead of Python's `error` string; `opendesign_spend` falls back to `tokens.cost` |
 | `quota` | `043c2f17` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_quota` | exit 0, 3 passed; orchestrator rerun after rebase. Deviation: `detect_free_quota` queries SQLite directly (as Python does) instead of taking cached rows; it must run only in the refresher thread. Follow-up: feed it `cache::refresh` rows |
+| `pace-core` | `5511db85` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_pace` | exit 0, 2 passed (22 helpers, 42 checks); orchestrator rerun after rebase |
 | `golden-gen-read` | `9bf615e8` | `python3 ai-pace-rs/tests/golden/gen.py --check` | exit 0, `golden files match`; 28 state, 952 render, 30 usage, 20 cli, 2 watch cases; largest file 2.66 MB |
 
 ## Review notes
