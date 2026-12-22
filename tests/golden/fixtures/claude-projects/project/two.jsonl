@@ -1,0 +1,4 @@
+{"message": {"id": "c-3", "model": "claude-haiku-5-5", "usage": {"cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "input_tokens": 3000, "output_tokens": 800}}, "timestamp": "2026-12-14T23:00:00+00:00", "type": "assistant"}
+{"message": {"id": "c-4", "model": "<synthetic>", "usage": {"input_tokens": 999, "output_tokens": 999}}, "timestamp": "2026-12-15T18:50:00+00:00", "type": "assistant"}
+{"message": {"id": "c-5", "model": "claude-sonnet-5-5", "usage": {"input_tokens": 10, "output_tokens": 10}}, "timestamp": "not-a-timestamp", "type": "assistant"}
+{"message": {"id": "c-6", "model": "claude-sonnet-5-5"}, "timestamp": "2026-12-15T18:55:00+00:00", "type": "assistant"}
