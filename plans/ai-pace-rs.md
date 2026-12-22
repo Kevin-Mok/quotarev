@@ -764,7 +764,11 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
 > `crate::render::paint_background_line` once card `render-table` makes it
 > `pub`; if it is not `pub`, report that as a question instead of editing
 > `render.rs`. Spawn exactly one `quota` refresher per state dir and keep its
-> receiver alive.
+> receiver alive. Dedupe after `context`, `pace-core` and `render-table`
+> merge: `context.rs` holds private copies of `free_pool_line`,
+> `free_flash_limits_summary`, `_fmt_token_count`, `_fmt_tokens_short` and
+> `TRACK_LABELS`; point them at `crate::pace`. You may edit `src/context.rs`,
+> `src/watch.rs` and `src/pace.rs` for these dedupes only.
 >
 > Amended 2026-12-22 17:30: `args.rs` is finished by card `args`. This card owns `src/main.rs` and `tests/golden_cli.rs`, adds `frame()` (delta refresh, `build`, `render` from memory) and installs the SIGINT handler that sets `watch::INTERRUPTED`.
 
@@ -1084,6 +1088,7 @@ under Current context). Another session keeps editing ai-pace, so
 | `types` | `6c0341ae` (retry) | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test types_roundtrip` | exit 0, 2 passed over 28 golden states after the retry; first run failed on a nullable field |
 | `bench` | `434cbe5c` | `scripts/executable_ai-pace-rs-build && scripts/executable_ai-pace-rs-bench --runs 10` | merged; done-check pending `wire`, by design |
 | fixture refresh | `25327943` | `gen.py --check`, `gen_write.py --check` | exit 0; Python `66702ec4` moved 228 of 952 render cases (wide-table heat scale), no other file |
+| `context` | `5184d776` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_context` | exit 0, 3 passed over 28 state cases; orchestrator rerun after rebase |
 | `golden-gen-read` | `9bf615e8` | `python3 ai-pace-rs/tests/golden/gen.py --check` | exit 0, `golden files match`; 28 state, 952 render, 30 usage, 20 cli, 2 watch cases; largest file 2.66 MB |
 
 ## Review notes
@@ -1097,6 +1102,9 @@ under Current context). Another session keeps editing ai-pace, so
   while bare `--watch` is 1.0 s (`wire` reconciles); `--help` is handled before
   `args::parse`; tests that set `AI_PACE_RS_*` variables mutate process env and
   must serialize with a mutex like `tests/paths.rs` does.
+- 2026-12-22 18:12: known gap from `context`: `types::Warning` has only
+  `text`; Python appends ` — <sub>` when a warning carries `sub`, and no golden
+  case has one. Unported until a fixture covers it.
 - 2026-12-22 17:45: `gen.py --check` on the main checkout exits 2 because
   `dot_local/bin/executable_ai-pace` changed after BASELINE was pinned; the
   other session is still editing ai-pace. The port targets the pinned spec.
