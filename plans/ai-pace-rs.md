@@ -868,6 +868,7 @@ under Current context). Another session keeps editing ai-pace, so
 | Card | Commit | Done-check | Result |
 | --- | --- | --- | --- |
 | `scaffold` | `9a920fc2` | `cargo build --release ... && ai-pace-rs --version && test -z "$(git status --short ai-pace-rs \| grep target)"` | exit 0, `ai-pace-rs 0.1.0`; orchestrator rerun; `cargo test --release` 3 passed |
+| `width` | `bacf1379` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test width` | exit 0, 5 passed; orchestrator rerun |
 
 ## Review notes
 
