@@ -451,6 +451,10 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
 
 ### `golden-gen-write`
 
+> Applied 2026-12-22: each line also carries `now`, and a `setup` value may be
+> an object with `content`, `mode` and `mtime_s_ago`. Consumers freeze their
+> clock at `now`; `--sync-if-due` ignores `--at`, so W4 and W5 need it.
+
 - Goal: the write-path Rust tests compare against recorded file trees.
 - Files: `tests/golden/gen_write.py`, `tests/golden/write_cases.jsonl`.
   `gen_write.py` is self-contained: it loads the Python module itself and
@@ -766,7 +770,9 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
 - RED then GREEN: RED: first CLI case exits 70. GREEN: all cases match.
 - Done-check (unverified):
   `cargo test --release --manifest-path ai-pace-rs/Cargo.toml && python3 ai-pace-rs/tests/golden/gen.py --check`
-  exits 0 with every suite `ok`.
+  exits 0 with every suite `ok`. Run it in the card's worktree, where the
+  Python sources are clean; the main checkout may carry another session's
+  uncommitted ai-pace edits.
 - Commit: `feat(ai-pace-rs): wire the CLI`
 
 ### `bench`
@@ -1055,6 +1061,7 @@ under Current context). Another session keeps editing ai-pace, so
 | --- | --- | --- | --- |
 | `scaffold` | `9a920fc2` | `cargo build --release ... && ai-pace-rs --version && test -z "$(git status --short ai-pace-rs \| grep target)"` | exit 0, `ai-pace-rs 0.1.0`; orchestrator rerun; `cargo test --release` 3 passed |
 | `width` | `bacf1379` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test width` | exit 0, 5 passed; orchestrator rerun |
+| `golden-gen-write` | `808cde53` | `python3 ai-pace-rs/tests/golden/gen_write.py --check && test $(wc -l < .../write_cases.jsonl) -eq 8` | exit 0, 8 cases match; orchestrator rerun after rebase |
 | `golden-gen-read` | `9bf615e8` | `python3 ai-pace-rs/tests/golden/gen.py --check` | exit 0, `golden files match`; 28 state, 952 render, 30 usage, 20 cli, 2 watch cases; largest file 2.66 MB |
 
 ## Review notes
@@ -1068,6 +1075,11 @@ under Current context). Another session keeps editing ai-pace, so
   while bare `--watch` is 1.0 s (`wire` reconciles); `--help` is handled before
   `args::parse`; tests that set `AI_PACE_RS_*` variables mutate process env and
   must serialize with a mutex like `tests/paths.rs` does.
+- 2026-12-22 17:45: `gen.py --check` on the main checkout exits 2 because
+  `dot_local/bin/executable_ai-pace` changed after BASELINE was pinned; the
+  other session is still editing ai-pace. The port targets the pinned spec.
+  Before `wire`, regenerate once (`gen.py --write`), review the fixture diff
+  and fix drift; verify `gen.py --check` only in a clean worktree.
 - 2026-12-22 17:15, user asked to swarm more: `golden-gen-write` got its own
   `gen_write.py`, `width_table.bin` was committed first, `types` starts on
   self-computed samples, and `bench` moved into wave 3. Cap stays 10 minus
