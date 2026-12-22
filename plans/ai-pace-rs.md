@@ -1133,6 +1133,7 @@ under Current context). Another session keeps editing ai-pace, so
 | `usage-opencode` | `7bbb59a3` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_usage --test cache` | exit 0, 2 golden + 6 cache tests; orchestrator rerun after rebase. Known gaps: a SQLite read error returns no rows instead of Python's `error` string; `opendesign_spend` falls back to `tokens.cost` |
 | `quota` | `043c2f17` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_quota` | exit 0, 3 passed; orchestrator rerun after rebase. Deviation: `detect_free_quota` queries SQLite directly (as Python does) instead of taking cached rows; it must run only in the refresher thread. Follow-up: feed it `cache::refresh` rows |
 | `pace-core` | `5511db85` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_pace` | exit 0, 2 passed (22 helpers, 42 checks); orchestrator rerun after rebase |
+| `revert-history` | `66be0fc5` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_history` | exit 0, 5 passed incl. a differential test against Python `build_usage_history`; orchestrator rerun after rebase. `load_quota_payload` has no 60 s timeout; `wire` routes it through `snapshot` |
 | `golden-gen-read` | `9bf615e8` | `python3 ai-pace-rs/tests/golden/gen.py --check` | exit 0, `golden files match`; 28 state, 952 render, 30 usage, 20 cli, 2 watch cases; largest file 2.66 MB |
 
 ## Review notes
