@@ -1080,6 +1080,7 @@ under Current context). Another session keeps editing ai-pace, so
 | `quota-snapshot` | `74cdd94c` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test snapshot` | exit 0, 9 passed; orchestrator rerun |
 | `watch-loop` | `29ad49e3` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test watch` | exit 0, 7 passed; orchestrator rerun |
 | `backup` | `ad561367` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test backup` | exit 0, 6 passed; orchestrator rerun |
+| `args` | `7f1272a9` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test args` | exit 0, 12 passed; orchestrator rerun; argparse error texts copied from Python stderr |
 | `golden-gen-read` | `9bf615e8` | `python3 ai-pace-rs/tests/golden/gen.py --check` | exit 0, `golden files match`; 28 state, 952 render, 30 usage, 20 cli, 2 watch cases; largest file 2.66 MB |
 
 ## Review notes
