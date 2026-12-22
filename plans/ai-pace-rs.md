@@ -1173,7 +1173,8 @@ under Current context). Another session keeps editing ai-pace, so
 | `apply` | `44e031e3` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_write` | exit 0, 5 passed (W1, W4, W5, W6); orchestrator rerun after rebase. `sync_if_due` takes a `&dyn Fn(&Value) -> State` builder; `wire` passes `build` |
 | `usage-rows` | `ac55900b` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_usage --test cache --test golden_quota` | exit 0, 2 + 8 + 3 passed; orchestrator rerun after rebase. Deviation: `detect_free_quota` stays database-direct because `UsageRow` has no `finish` or `error`; it runs only in the refresher thread |
 | `render-mobile` | `2c9e2f00` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_mobile` | exit 0, 392 mobile cases, 0 mismatches; orchestrator rerun after rebase |
-| wiring (orchestrator) | `54edd5ce` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_render` | narrow branch of `render` now calls `mobile::render_mobile`: 560 checked, 336 debug cases wait for `bench::render_kimi` |
+| wiring (orchestrator) | `c67a60d3` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_render` | narrow branch of `render` now calls `mobile::render_mobile`: 560 checked, 336 debug cases wait for `bench::render_kimi` |
+| `build` | `b0b28740` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_state` | exit 0, 28 golden states; orchestrator rerun after rebase. Python float `//` needed CPython `fmod` emulation |
 | `golden-gen-read` | `9bf615e8` | `python3 ai-pace-rs/tests/golden/gen.py --check` | exit 0, `golden files match`; 28 state, 952 render, 30 usage, 20 cli, 2 watch cases; largest file 2.66 MB |
 
 ## Review notes
