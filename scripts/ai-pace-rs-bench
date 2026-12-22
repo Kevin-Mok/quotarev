@@ -1,0 +1,476 @@
+#!/usr/bin/env bash
+# Benchmark ai-pace-rs against the production Python ai-pace and gate on the
+# acceptance budgets in plans/ai-pace-rs.md.
+#
+# Both Python commands write live Python state exactly as the running 5-second
+# dashboards do; they are not read-only. The Rust binary only writes under
+# ~/.cache/ai-pace-rs.
+#
+# usage: ai-pace-rs-bench [--runs N] [--json] [--plain]
+set -u -o pipefail
+
+RUNS=10
+JSON=0
+plain=0
+[ -n "${NO_COLOR:-}" ] && plain=1
+
+usage() {
+  cat <<'EOF'
+usage: ai-pace-rs-bench [--runs N] [--json] [--plain]
+
+Time ai-pace-rs against ai-pace and assert the plan budgets.
+
+  --runs N   hyperfine runs after 1 warmup (default 10)
+  --json     machine-readable result on stdout; progress stays on stderr
+  --plain    ASCII output without emoji
+
+Checks: A1 --json warm (<= 60 ms), A2 --json after removing the usage cache
+(<= 600 ms), A3 --watch cold first frame (<= 100 ms, quota within 5 s), A4
+warm --once --plain --wide frame proxy (<= 50 ms), A4F --watch 1 --debug frame
+counter (>= 3 frames in 3 s), A5 cargo test --release, P1 --context (info).
+
+Exit 0 only when every budget passes, 1 when one fails, 2 on a usage error.
+EOF
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --runs)
+      [ $# -ge 2 ] || { printf 'error: --runs needs a value\n' >&2; exit 2; }
+      RUNS=$2
+      shift 2
+      ;;
+    --runs=*) RUNS=${1#*=}; shift ;;
+    --json) JSON=1; shift ;;
+    --plain) plain=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *)
+      printf 'error: unknown argument: %s\n' "$1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+done
+
+case "${RUNS}" in
+  ''|*[!0-9]*) printf 'error: --runs must be a positive integer\n' >&2; exit 2 ;;
+esac
+[ "${RUNS}" -gt 0 ] || { printf 'error: --runs must be a positive integer\n' >&2; exit 2; }
+if [ "${RUNS}" -eq 1 ]; then run_word=run; else run_word=runs; fi
+
+say() {
+  if [ "${plain}" -eq 1 ]; then
+    printf '%s\n' "$*" \
+      | sed -e 's/^⏳ /... /' -e 's/^⚠️ /warning: /' -e 's/^❌ /error: /' \
+            -e 's/^ℹ️ /info: /' >&2
+  else
+    printf '%s\n' "$*" >&2
+  fi
+}
+
+err() {
+  say "$*"
+}
+
+find_repo() {
+  local dir
+  for dir in "${AI_PACE_RS_LC:-}" "${HOME:?HOME must be set}/linux-config"; do
+    if [ -n "${dir}" ] && [ -f "${dir}/ai-pace-rs/Cargo.toml" ]; then
+      printf '%s\n' "${dir}"
+      return 0
+    fi
+  done
+  dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+  while [ "${dir}" != "/" ]; do
+    if [ -f "${dir}/ai-pace-rs/Cargo.toml" ]; then
+      printf '%s\n' "${dir}"
+      return 0
+    fi
+    dir=$(dirname -- "${dir}")
+  done
+  return 1
+}
+
+missing=()
+for tool in hyperfine python3 jq cargo; do
+  command -v "${tool}" >/dev/null 2>&1 || missing+=("${tool}")
+done
+if [ "${#missing[@]}" -gt 0 ]; then
+  err "❌ error: missing required tools: ${missing[*]}"
+  exit 1
+fi
+
+PY_BIN=$(command -v ai-pace || true)
+RS_BIN=$(command -v ai-pace-rs || true)
+if [ -z "${PY_BIN}" ]; then
+  err "❌ error: ai-pace is not on PATH; install it or add ~/.local/bin"
+  exit 1
+fi
+if [ -z "${RS_BIN}" ]; then
+  err "❌ error: ai-pace-rs is not on PATH; run scripts/executable_ai-pace-rs-build first"
+  exit 1
+fi
+
+repo=$(find_repo) || {
+  err "❌ error: cannot find ai-pace-rs/Cargo.toml; run this from the linux-config repository"
+  exit 1
+}
+STATE_DIR="${AI_PACE_RS_STATE_DIR:-${HOME:?HOME must be set}/.cache/ai-pace-rs}"
+SNAPSHOT="${STATE_DIR}/quota-snapshot.json"
+USAGE_CACHE="${STATE_DIR}/usage-cache.json"
+
+load=$(cut -d' ' -f1 /proc/loadavg)
+cores=$(nproc)
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/ai-pace-rs-bench.XXXXXX")
+trap 'rm -rf "${tmp}"' EXIT
+results="${tmp}/results.tsv"
+: > "${results}"
+
+add_row() { # id check rust py budget verdict frames note
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+    "$1" "$2" "$3" "$4" "$5" "$6" "$7" "${8:-}" >> "${results}"
+}
+
+heartbeat() { # label command...
+  local label=$1
+  shift
+  "$@" &
+  local pid=$!
+  local start=${SECONDS}
+  local tick
+  while kill -0 "${pid}" 2>/dev/null; do
+    sleep 1
+    tick=$((SECONDS - start))
+    if [ "${tick}" -gt 0 ] && [ $((tick % 5)) -eq 0 ]; then
+      kill -0 "${pid}" 2>/dev/null && say "   … ${label} · ${tick}s"
+    fi
+  done
+  wait "${pid}"
+}
+
+ms_of() { # hyperfine-json result-index
+  python3 - "$1" "$2" <<'PY'
+import json, sys
+try:
+    result = json.load(open(sys.argv[1]))["results"][int(sys.argv[2])]
+except Exception:
+    print("")
+    raise SystemExit(0)
+if any(code != 0 for code in result.get("exit_codes", [0])):
+    print("")
+    raise SystemExit(0)
+print("%.1f" % (result["median"] * 1000))
+PY
+}
+
+measure_pair() { # id check budget py-command rs-command [setup]
+  local id=$1 check=$2 budget=$3 pycmd=$4 rscmd=$5
+  local setup=${6:-}
+  local args=(--style none --warmup 1 --runs "${RUNS}" --ignore-failure
+              --export-json "${tmp}/${id}.json"
+              -n "ai-pace ${check}" "${pycmd}"
+              -n "ai-pace-rs ${check}" "${rscmd}")
+  [ -n "${setup}" ] && args+=(--setup "${setup}")
+  say "⏳ ${id} ${check} · ${RUNS} ${run_word} after 1 warmup"
+  if ! heartbeat "${id}" hyperfine "${args[@]}" >/dev/null 2>"${tmp}/${id}.err"; then
+    say "⚠️ ${id} hyperfine failed; see the timing notes"
+  fi
+  local rs py note=""
+  rs=$(ms_of "${tmp}/${id}.json" 1)
+  py=$(ms_of "${tmp}/${id}.json" 0)
+  if [ -z "${rs}" ]; then
+    note="no ai-pace-rs timing captured (non-zero exit or hyperfine error)"
+  fi
+  add_row "${id}" "${check}" "${rs}" "${py}" "${budget}" "" "" "${note}"
+}
+
+# Print load first, before any measurement, as the plan requires.
+if [ "${JSON}" -eq 1 ]; then
+  say "⏳ load ${load} on ${cores} cores · ${RUNS} ${run_word} after 1 warmup"
+  if python3 -c "import sys; sys.exit(0 if float('${load}') > 6 else 1)"; then
+    say "⚠️ load above 6: timings are upper bounds; the budgets are still asserted"
+  fi
+else
+  if [ "${plain}" -eq 1 ]; then
+    printf 'ai-pace-rs bench · %s %s after 1 warmup · load %s on %s cores\n' \
+      "${RUNS}" "${run_word}" "${load}" "${cores}"
+    if python3 -c "import sys; sys.exit(0 if float('${load}') > 6 else 1)"; then
+      printf 'warning: load above 6: timings are upper bounds; the budgets are still asserted\n'
+    fi
+  else
+    printf '🏁 ai-pace-rs bench · %s %s after 1 warmup · load %s on %s cores\n' \
+      "${RUNS}" "${run_word}" "${load}" "${cores}"
+    if python3 -c "import sys; sys.exit(0 if float('${load}') > 6 else 1)"; then
+      printf '⚠️ load above 6: timings are upper bounds; the budgets are still asserted\n'
+    fi
+  fi
+  if [ "${plain}" -eq 1 ]; then
+    printf 'info: both Python commands write live Python state, exactly like the running dashboards\n'
+  else
+    printf 'ℹ️ both Python commands write live Python state, exactly like the running dashboards\n'
+  fi
+fi
+
+# Warm the Rust caches once; A1 then measures the warm path.
+say "⏳ warming ai-pace-rs caches"
+if ! "${RS_BIN}" --json >/dev/null 2>"${tmp}/warm.err"; then
+  say "⚠️ ai-pace-rs --json exited non-zero: $(tail -n 1 "${tmp}/warm.err")"
+  say "⚠️ until card wire lands, the Rust timings below cannot pass"
+fi
+
+measure_pair A1 "--json, warm" 60 "${PY_BIN} --json" "${RS_BIN} --json"
+measure_pair A2 "--json, usage cache removed" 600 \
+  "${PY_BIN} --json" "${RS_BIN} --json" "rm -rf '${USAGE_CACHE}'"
+measure_pair A4 "--once --plain --wide, warm frame proxy" 50 \
+  "${PY_BIN} --once --plain --wide" "${RS_BIN} --once --plain --wide"
+measure_pair P1 "--context" "" "${PY_BIN} --context" "${RS_BIN} --context"
+
+# A3: cold watch start in a real pty with no snapshot on disk.
+rm -f "${USAGE_CACHE}" "${SNAPSHOT}"
+say "⏳ A3 --watch cold start · 5 s pty probe"
+probe=$(python3 - "${RS_BIN}" 1 5.0 "${SNAPSHOT}" <<'PY'
+import json, os, pty, select, signal, subprocess, sys, time
+
+binary, interval, duration, snapshot = sys.argv[1], float(sys.argv[2]), float(sys.argv[3]), sys.argv[4]
+marker = b"\x1b[H\x1b[2J"
+out = {"first_ms": None, "frames": 0, "snapshot": False, "error": None}
+try:
+    os.remove(snapshot)
+except OSError:
+    pass
+master, slave = pty.openpty()
+env = dict(os.environ)
+env.pop("AI_PACE_NO_ALT_SCREEN", None)
+started = time.monotonic()
+try:
+    proc = subprocess.Popen(
+        [binary, "--watch", str(interval)],
+        stdin=slave, stdout=slave, stderr=slave, env=env,
+        close_fds=True, start_new_session=True,
+    )
+except OSError as exc:
+    out["error"] = str(exc)
+    print(json.dumps(out))
+    raise SystemExit(0)
+os.close(slave)
+deadline = started + duration
+while time.monotonic() < deadline:
+    if proc.poll() is not None:
+        break
+    ready, _, _ = select.select([master], [], [], 0.1)
+    if not ready:
+        continue
+    try:
+        chunk = os.read(master, 1 << 16)
+    except OSError:
+        break
+    if not chunk:
+        break
+    if marker in chunk:
+        if out["first_ms"] is None:
+            out["first_ms"] = round((time.monotonic() - started) * 1000)
+        out["frames"] += chunk.count(marker)
+out["snapshot"] = os.path.exists(snapshot)
+if proc.poll() is None:
+    proc.send_signal(signal.SIGINT)
+    try:
+        proc.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait(timeout=2)
+else:
+    out["error"] = "process exited %s before a frame" % proc.returncode
+os.close(master)
+print(json.dumps(out))
+PY
+)
+first=$(printf '%s' "${probe}" | jq -r '.first_ms // empty')
+frames=$(printf '%s' "${probe}" | jq -r '.frames // 0')
+snap=$(printf '%s' "${probe}" | jq -r '.snapshot // false')
+err=$(printf '%s' "${probe}" | jq -r '.error // empty')
+verdict=pass
+note=""
+if [ -z "${probe}" ]; then
+  verdict=fail; note="the pty probe printed nothing"; first=""; frames=""; snap=""
+else
+  if [ -n "${err}" ]; then
+    verdict=fail; note="${err}"
+  elif [ -z "${first}" ]; then
+    verdict=fail; note="no frame appeared within 5 s"
+  elif [ "${first}" -gt 100 ]; then
+    verdict=fail; note="first frame ${first} ms exceeds 100 ms"
+  elif [ "${frames}" -lt 4 ]; then
+    verdict=fail; note="only ${frames} frame(s) in 5 s; the refresher blocks frames"
+  elif [ "${snap}" != true ]; then
+    verdict=fail; note="no quota snapshot after 5 s"
+  else
+    note="first frame ${first} ms · ${frames} frames · snapshot written"
+  fi
+fi
+add_row A3 "--watch cold start" "${first}" "" 100 "${verdict}" "${frames}" "${note}"
+
+# A4F: the frame counter printed by `--watch 1 --debug` for 3 s under script.
+say "⏳ A4F --watch 1 --debug · 3 s script probe"
+script_out="${tmp}/a4f.typescript"
+if command -v script >/dev/null 2>&1; then
+  timeout 10 script -qec "timeout --preserve-status -s INT 3 \"${RS_BIN}\" --watch 1 --debug" \
+    /dev/null >"${script_out}" 2>"${tmp}/a4f.err"
+  watch_rc=$?
+  watch_frames=$(python3 - "${script_out}" <<'PY'
+import sys
+data = open(sys.argv[1], "rb").read()
+print(data.count(b"\x1b[H\x1b[2J"))
+PY
+)
+  watch_verdict=pass
+  watch_note="${watch_frames} frames in 3 s"
+  if [ "${watch_frames}" -lt 3 ]; then
+    watch_verdict=fail
+    watch_note="${watch_frames} frames in 3 s (need >= 3); rc=${watch_rc}"
+    if [ -s "${tmp}/a4f.err" ]; then
+      watch_note="${watch_note}: $(tail -n 1 "${tmp}/a4f.err")"
+    fi
+  fi
+else
+  watch_frames=""
+  watch_verdict=fail
+  watch_note="script is not installed"
+fi
+add_row A4F "--watch 1 --debug frames" "" "" ">= 3" "${watch_verdict}" "${watch_frames}" "${watch_note}"
+
+# A5: golden parity, the non-timing budget.
+say "⏳ A5 cargo test --release · Cargo progress follows"
+test_verdict=pass
+test_note=""
+if ! cargo test --release --manifest-path "${repo}/ai-pace-rs/Cargo.toml" >"${tmp}/tests.log" 2>&1; then
+  test_verdict=fail
+  test_note="cargo test failed; last 20 lines below"
+  tail -n 20 "${tmp}/tests.log" >&2
+fi
+add_row A5 "cargo test --release" "" "" "" "${test_verdict}" "" "${test_note}"
+
+python3 - "${results}" "${plain}" "${RUNS}" "${load}" "${cores}" \
+  "${RS_BIN}" "${PY_BIN}" "${JSON}" <<'PY'
+import json, sys
+
+(path, plain, runs, load, cores, rs_bin, py_bin, as_json) = sys.argv[1:9]
+plain = plain == "1"
+as_json = as_json == "1"
+load_value = float(load)
+cores_value = int(cores)
+rows = [line.rstrip("\n").split("\t") for line in open(path) if line.strip()]
+
+
+def resolve(row):
+    verdict = row[5]
+    if verdict:
+        return verdict
+    if row[4] == "":
+        return "info"
+    if row[2] == "":
+        return "fail"
+    if row[4].startswith(">="):
+        return "pass" if float(row[2]) >= float(row[4][2:]) else "fail"
+    return "pass" if float(row[2]) <= float(row[4]) else "fail"
+
+
+def number(value):
+    return None if value == "" else float(value)
+
+
+def render_ms(value, plain):
+    if value is None:
+        return "n/a" if plain else "—"
+    if value < 1000:
+        return "%.1f ms" % value
+    return "%.2f s" % (value / 1000.0)
+
+
+def render_budget(value, plain):
+    if value == "":
+        return "n/a" if plain else "—"
+    return "<= %s ms" % value if value[0].isdigit() else value
+
+
+def default_note(row, verdict):
+    if row[7]:
+        return row[7]
+    if verdict == "fail":
+        return "measured value missing or above budget"
+    return ""
+
+
+verdicts = [resolve(row) for row in rows]
+failed = [row[0] for row, verdict in zip(rows, verdicts) if verdict == "fail"]
+
+if as_json:
+    payload = {
+        "load": load_value,
+        "cores": cores_value,
+        "runs": int(runs),
+        "binaries": {"python": py_bin, "rust": rs_bin},
+        "results": [
+            {
+                "id": row[0],
+                "check": row[1],
+                "rust_ms": number(row[2]),
+                "python_ms": number(row[3]),
+                "budget": row[4] or None,
+                "frames": number(row[6]),
+                "verdict": verdict,
+                "note": default_note(row, verdict),
+            }
+            for row, verdict in zip(rows, verdicts)
+        ],
+        "ok": not failed,
+    }
+    print(json.dumps(payload, indent=2, sort_keys=True))
+    raise SystemExit(0 if not failed else 1)
+
+table = [("ID", "Check", "ai-pace-rs", "ai-pace", "Budget", "Result")]
+for row, verdict in zip(rows, verdicts):
+    if plain:
+        result = {"pass": "pass", "fail": "fail", "info": "info",
+                  "skip": "skip"}.get(verdict, verdict)
+    else:
+        result = {"pass": "✅ pass", "fail": "❌ fail", "info": "ℹ️ info",
+                  "skip": "⏭️ skip"}.get(verdict, verdict)
+    table.append((
+        row[0],
+        row[1],
+        render_ms(number(row[2]), plain),
+        render_ms(number(row[3]), plain),
+        render_budget(row[4], plain),
+        result,
+    ))
+
+widths = [max(len(line[i]) for line in table) for i in range(5)]
+print()
+for index, line in enumerate(table):
+    cells = ["%-*s" % (widths[i], line[i]) for i in range(5)]
+    print("  ".join(cells) + "  " + line[5])
+print()
+for row, verdict in zip(rows, verdicts):
+    note = default_note(row, verdict)
+    if verdict == "fail":
+        prefix = "fail" if plain else "❌"
+        print("%s %s %s: %s" % (prefix, row[0], row[1], note))
+    elif row[0] in ("A3", "A4F") and note:
+        prefix = "info" if plain else "ℹ️"
+        print("%s %s %s: %s" % (prefix, row[0], row[1], note))
+info = [
+    "A1/A2/A4 budgets come from plans/ai-pace-rs.md; the Python column is informational.",
+    "A4 is a warm --once --plain --wide proxy for a watch frame; it includes process startup.",
+    "A4F counts --watch 1 --debug frames under script: three frames in 3 s prove the frame path does not block a 1 s tick.",
+]
+labels = ["info"] * len(info) if plain else ["ℹ️"] * len(info)
+for label, line in zip(labels, info):
+    print("%s %s" % (label, line))
+print()
+if failed:
+    message = "%d budget(s) failed: %s" % (len(failed), " ".join(failed))
+    print(message if plain else "❌ " + message)
+    raise SystemExit(1)
+print("all budgets met" if plain else "✅ all budgets met")
+PY

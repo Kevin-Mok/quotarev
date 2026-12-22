@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Build ai-pace-rs in release mode and install it to ~/.local/bin.
+#
+# Idempotent: Cargo rebuilds only what changed, and the installed copy is
+# replaced in place. The Python ai-pace stays the production binary.
+#
+# usage: ai-pace-rs-build [--plain]
+set -u -o pipefail
+
+plain=0
+[ -n "${NO_COLOR:-}" ] && plain=1
+case "${1:-}" in
+  -h|--help)
+    cat <<'EOF'
+usage: ai-pace-rs-build [--plain]
+
+Build the ai-pace-rs crate in release mode, then install the binary to
+~/.local/bin/ai-pace-rs.
+EOF
+    exit 0
+    ;;
+  --plain) plain=1 ;;
+  "") ;;
+  *)
+    printf 'error: unknown argument: %s\n' "$1" >&2
+    exit 2
+    ;;
+esac
+
+# Find the repository root from either scripts/ or the installed ~/scripts copy.
+find_repo() {
+  local dir="${AI_PACE_RS_LC:-}"
+  if [ -n "${dir}" ] && [ -f "${dir}/ai-pace-rs/Cargo.toml" ]; then
+    printf '%s\n' "${dir}"
+    return 0
+  fi
+  dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+  while [ "${dir}" != "/" ]; do
+    if [ -f "${dir}/ai-pace-rs/Cargo.toml" ]; then
+      printf '%s\n' "${dir}"
+      return 0
+    fi
+    dir=$(dirname -- "${dir}")
+  done
+  return 1
+}
+
+repo=$(find_repo) || {
+  printf '❌ error: cannot find ai-pace-rs/Cargo.toml; run this from the linux-config repository\n' >&2
+  exit 1
+}
+dest="${HOME:?HOME must be set}/.local/bin/ai-pace-rs"
+
+if [ "${plain}" -eq 1 ]; then
+  printf '[build] ai-pace-rs release build started\n'
+else
+  printf '🔨 building ai-pace-rs (release) — Cargo prints progress, then the binary installs to ~/.local/bin\n'
+fi
+
+if ! cargo build --release --manifest-path "${repo}/ai-pace-rs/Cargo.toml"; then
+  printf '❌ error: cargo build failed; nothing was installed\n' >&2
+  exit 1
+fi
+
+built="${repo}/ai-pace-rs/target/release/ai-pace-rs"
+if [ ! -x "${built}" ]; then
+  printf '❌ error: %s is missing after the build\n' "${built}" >&2
+  exit 1
+fi
+
+if ! install -d "${HOME}/.local/bin" || ! install -m 0755 "${built}" "${dest}"; then
+  printf '❌ error: cannot install %s\n' "${dest}" >&2
+  exit 1
+fi
+
+if [ "${plain}" -eq 1 ]; then
+  printf 'ok installed %s\n' "${dest}"
+  printf 'next: ai-pace-rs-bench --runs 10\n'
+else
+  printf '✅ installed %s\n' "${dest}"
+  printf '👉 next: ai-pace-rs-bench --runs 10\n'
+fi
