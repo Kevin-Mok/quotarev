@@ -2,7 +2,7 @@
 //!
 //! `--help`/`-h` and `--version` are handled by `main` before parsing, as
 //! argparse handles them; every other flag is parsed here.
-//! owned by card scaffold
+//! owned by card args
 
 use std::env;
 use std::fmt;
@@ -20,6 +20,42 @@ pub const USAGE: &str = concat!(
     "[--plain] [--mobile] [--wide] [--at AT] [--apply] [--yes] [--history] ",
     "[--revert] [--export-history [EXPORT_HISTORY]]"
 );
+
+/// The Python docstring's flag list, with `ai-pace` renamed to `ai-pace-rs`
+/// and the bare `--watch` default described as 1 s instead of Python's 5 s.
+/// `main` prints this for `--help`/`-h`.
+pub const HELP: &str = r#"ai-pace-rs: quota pacing backend, harness adapters, and terminal dashboard.
+
+Human output (no flags) is a merged quota + routing table. Machine interfaces:
+  ai-pace-rs --quiet            refresh state only (for hooks/router)
+  ai-pace-rs --sync-if-due      refresh + auto-apply safe knobs if stale >4 min
+  ai-pace-rs --json             full machine state
+  ai-pace-rs --context          plain-text policy block for harness prompts
+  ai-pace-rs --for <harness>    opencode|claude|codex|firstmate|fish|generic
+  ai-pace-rs --model <role>     editor|planning|vision|overflow -> model id
+  ai-pace-rs --command <role>   launch command/flag string for role
+  ai-pace-rs --model-bench      MiniMax M4 + Kimi Go $10 vs Go Plus $40 benchmark
+  ai-pace-rs --kimi-bench       compatibility alias for --model-bench
+  ai-pace-rs --watch [SECONDS]  live-refresh dashboard (default 1s; auto on TTY)
+  ai-pace-rs --once             print one dashboard snapshot without watching
+  ai-pace-rs --details          include all windows and absolute reset times
+  ai-pace-rs --mobile           phone cards for narrow terminals (auto when even
+                                the compact table does not fit the current width)
+  ai-pace-rs --wide             always print the full table, even when narrow
+  ai-pace-rs --plain            ASCII output, no glyphs/color (also NO_COLOR)
+  ai-pace-rs --debug            add the paid-model debug block
+  ai-pace-rs --apply [--yes]    write allowlisted harness config blocks/knobs
+  ai-pace-rs --history          list applied changes
+  ai-pace-rs --revert           restore most recent backup
+  ai-pace-rs --export-history [path]
+                                write deterministic usage-history JSON ledger
+  ai-pace-rs --at '<date>'      test clock override; never writes live state
+"#;
+
+/// The `--help`/`-h` text.
+pub fn help() -> &'static str {
+    HELP
+}
 
 /// Every flag Python `main` declares, with the same defaults.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -53,7 +89,7 @@ impl Args {
     /// in Python, so they do not count as an action either.
     pub fn is_dashboard(&self) -> bool {
         let text_action =
-            |value: &Option<String>| value.as_deref().map_or(false, |text| !text.is_empty());
+            |value: &Option<String>| value.as_deref().is_some_and(|text| !text.is_empty());
         !(self.json
             || self.quiet
             || self.model_bench
@@ -73,7 +109,7 @@ impl Args {
 /// An argparse-style argument error: usage plus `ai-pace-rs: error: <msg>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArgError {
-    message: String,
+    pub message: String,
 }
 
 impl ArgError {
@@ -105,14 +141,34 @@ impl std::error::Error for ArgError {}
 /// the caller adds like argparse does. `NaN` passes because Python's
 /// `seconds <= 0` is false for it.
 pub fn positive_watch_seconds(value: &str) -> Result<f64, ArgError> {
-    let seconds: f64 = value
-        .trim()
-        .parse()
-        .map_err(|_| ArgError::new("must be a number"))?;
+    let seconds = python_float(value).ok_or_else(|| ArgError::new("must be a number"))?;
     if seconds <= 0.0 {
         return Err(ArgError::new("must be greater than 0"));
     }
     Ok(seconds)
+}
+
+/// Python `float(text)` for the forms argparse accepts: surrounding whitespace,
+/// exponents, `inf`/`nan`, and a single underscore between two digits.
+fn python_float(text: &str) -> Option<f64> {
+    let trimmed = text.trim();
+    if !trimmed.contains('_') {
+        return trimmed.parse().ok();
+    }
+    let bytes = trimmed.as_bytes();
+    let mut cleaned = String::with_capacity(trimmed.len());
+    for (index, byte) in bytes.iter().enumerate() {
+        let legal_underscore = *byte == b'_'
+            && index > 0
+            && bytes[index - 1].is_ascii_digit()
+            && bytes
+                .get(index + 1)
+                .is_some_and(|next| next.is_ascii_digit());
+        if !legal_underscore {
+            cleaned.push(*byte as char);
+        }
+    }
+    cleaned.parse().ok()
 }
 
 /// Parse the arguments that follow the program name. Exact flag names only:
