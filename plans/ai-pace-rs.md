@@ -285,9 +285,9 @@ in `scaffold`; later cards only fill their own files.
 
 | Wave | Card | Owned files | Depends on |
 | --- | --- | --- | --- |
-| 1 | `scaffold` | `ai-pace-rs/Cargo.toml`, `Cargo.lock`, `src/lib.rs`, `src/main.rs`, `src/args.rs`, `src/paths.rs`, empty stubs for the other modules, `.gitignore` | - |
+| 1 | `scaffold` | `ai-pace-rs/Cargo.toml`, `Cargo.lock`, `src/lib.rs`, `src/main.rs`, `src/args.rs`, `src/paths.rs`, empty stubs for the other modules, `tests/paths.rs`, `.gitignore` | - |
 | 2 | `golden-gen-read` | `tests/golden/gen.py`, `tests/golden/*.jsonl`, `width_table.bin`, `BASELINE.json`, `README.md`, `tests/golden/fixtures/*` | `scaffold` |
-| 2 | `golden-gen-write` | `tests/golden/write_cases.jsonl`, the write section of `gen.py` | `scaffold` |
+| 3 | `golden-gen-write` | `tests/golden/write_cases.jsonl`, the write section of `gen.py` | `golden-gen-read` |
 | 3 | `types` | `src/types.rs`, `tests/types_roundtrip.rs` | `golden-gen-read` |
 | 3 | `width` | `src/width.rs`, `tests/width.rs` | `golden-gen-read` |
 | 4 | `pace-core` | `src/pace.rs`, `tests/golden_pace.rs` | `types` |
@@ -369,8 +369,9 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
   and asserts the field. RED: the binary does not compile. GREEN: the test
   passes.
 - Done-check (unverified):
-  `cargo build --release --manifest-path ai-pace-rs/Cargo.toml && ai-pace-rs/target/release/ai-pace-rs --version && git status --short ai-pace-rs | grep -c target`
-  exits 0, prints `ai-pace-rs 0.1.0` then `0`.
+  `cargo build --release --manifest-path ai-pace-rs/Cargo.toml && ai-pace-rs/target/release/ai-pace-rs --version && test -z "$(git status --short ai-pace-rs | grep target)"`
+  exits 0 and prints `ai-pace-rs 0.1.0`. Verified 2026-12-22; the first form
+  used `grep -c`, which exits 1 on zero matches.
 - Commit: `build(ai-pace-rs): scaffold the Rust crate`
 
 ### `golden-gen-read`
@@ -776,14 +777,13 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
 
 ## Checklist
 
-- [ ] Record `git status --short` and the sha256 of the three Python sources
-      and `tests/test_ai_pace_*.py` in this plan (protected state).
-- [ ] Commit this plan and `prompts/ai-pace-rs.md` with subject
-      `docs(plan): add ai-pace-rs`, then push. Name only those two paths:
-      another session has files staged.
-- [ ] Wave 1: `scaffold`.
-- [ ] Wave 2: `golden-gen-read`, `golden-gen-write` in parallel.
-- [ ] Wave 3: `types`, `width` in parallel.
+- [x] Record `git status --short` and the sha256 of the three Python sources
+      and `tests/test_ai_pace_*.py` in this plan: see Verification evidence.
+- [x] Commit this plan and `prompts/ai-pace-rs.md` with subject
+      `docs(plan): add ai-pace-rs`, then push: `bc49651b`, pushed.
+- [x] Wave 1: `scaffold`.
+- [ ] Wave 2: `golden-gen-read`.
+- [ ] Wave 3: `types`, `width`, `golden-gen-write` in parallel.
 - [ ] Wave 4: `pace-core`, `context`, `usage-opencode`, `usage-claude`,
       `quota`, `render-table`, `render-mobile`, `apply`, `revert-history` in
       parallel, one worktree each.
@@ -847,8 +847,16 @@ Manual:
 
 ## Verification evidence
 
-None yet. Record each card's done-check output and exit code here as waves
-complete.
+Baseline recorded 2026-12-22 after wave 1, on `main`. sha256 prefixes of the
+Python sources and their tests, which this work must not change: 52e34ab5ee9e executable_ai-pace; b108016c2110 ai_pace_benchmark.py; eb5adfcb3f48 ai_pace_history.py; f067b0326120 test_ai_pace_agy.py; 096de9b8d13e test_ai_pace_clock_daily.py; cde2b0cad2da test_ai_pace_lanes.py; 3f5102a79692 test_ai_pace_mobile.py; 73683be8b05d test_ai_pace_start_clock.py; 
+
+Python pytest on the dirty tree before this work: 2 failed, 143 passed (named
+under Current context). Another session keeps editing ai-pace, so
+`gen.py --check` is the guard.
+
+| Card | Commit | Done-check | Result |
+| --- | --- | --- | --- |
+| `scaffold` | `9a920fc2` | `cargo build --release ... && ai-pace-rs --version && test -z "$(git status --short ai-pace-rs \| grep target)"` | exit 0, `ai-pace-rs 0.1.0`; orchestrator rerun; `cargo test --release` 3 passed |
 
 ## Review notes
 
@@ -857,6 +865,12 @@ complete.
 - The `--watch` default changes from 5 s to 1 s in the Rust binary only.
 - Python `sync_if_due` already skips refreshes for a 240 s-old state file; the
   Rust snapshot reuses that idea at 60 s for one-shot callers.
+- `scaffold` worker notes for later cards: `--help` still says "default 5s"
+  while bare `--watch` is 1.0 s (`wire` reconciles); `--help` is handled before
+  `args::parse`; tests that set `AI_PACE_RS_*` variables mutate process env and
+  must serialize with a mutex like `tests/paths.rs` does.
+- `golden-gen-write` edits `gen.py`, so it runs after `golden-gen-read`, not
+  beside it.
 
 ## Self-check
 
