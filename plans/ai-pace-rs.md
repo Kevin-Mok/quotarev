@@ -772,7 +772,12 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
 > `pub`; if it is not `pub`, report that as a question instead of editing
 > `render.rs`. Build each frame from `cache::refresh_all` and the
 > `_from_rows` loaders from card `usage-rows`; never call the database-direct
-> loaders or `detect_free_quota` on the frame path. Replace the two `todo!()`
+> loaders or `detect_free_quota` on the frame path. Each frame uses
+> `cache::refresh_all`, then `workload_from_rows`, `go_flash_spend_from_rows`
+> and `opendesign_spend_from_rows`, then overwrites `workload.kimi_spend` with
+> `kimi_all_time_from_map(&file.kimi_all_time)`. The refresher thread computes
+> `free_flash` with the database-direct `quota::free_flash_guard` every 30 s;
+> never use `detect_free_quota_from_rows` for a verdict. Replace the two `todo!()`
 > calls in `src/render.rs` with `crate::mobile::render_mobile` (narrow branch)
 > and `crate::bench::render_kimi` (debug branch), then make the skip guard in
 > `tests/golden_render.rs` fail instead of skip; the target is 896 checked. You
@@ -871,6 +876,26 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
   `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_usage --test cache --test golden_quota`
   exits 0.
 - Commit: `feat(ai-pace-rs): compute usage from cached rows`
+
+## Card added 2026-12-22 18:45: keep Kimi cost through the cache
+
+### `kimi-cost`
+
+- Goal: the all-time Kimi total from the cache carries its recorded database
+  cost, so a real `cost` on a Kimi row survives.
+- Files: `ai-pace-rs/src/cache.rs`, `ai-pace-rs/src/usage.rs`,
+  `ai-pace-rs/tests/cache.rs`. Forbidden: every other path.
+- Contract: `CacheFile.kimi_all_time` maps row id to a struct `KimiEntry
+  { tokens: Tokens, db_cost: f64 }` instead of `Tokens`. `schema` becomes `2`;
+  a cache with another schema is rebuilt from scratch, as before.
+  `kimi_all_time_from_map` sums `db_cost` into `Spend.db_cost`.
+- RED then GREEN: RED: a test that builds a cache from a fixture row with
+  `"cost": 0.25` expects `db_cost == 0.25` and gets `0.0`. GREEN: it passes and
+  the existing cache tests still pass.
+- Done-check (unverified):
+  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test cache --test golden_usage`
+  exits 0.
+- Commit: `fix(ai-pace-rs): keep Kimi cost in the usage cache`
 
 ## Cards added 2026-12-22 17:30 (swarm to 10)
 
@@ -1143,6 +1168,7 @@ under Current context). Another session keeps editing ai-pace, so
 | `revert-history` | `66be0fc5` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_history` | exit 0, 5 passed incl. a differential test against Python `build_usage_history`; orchestrator rerun after rebase. `load_quota_payload` has no 60 s timeout; `wire` routes it through `snapshot` |
 | `render-table` | `3af284a6` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_render` | exit 0 with 340 cases byte-exact; 440 mobile and 116 debug cases skipped by a guard while `mobile.rs` and `bench.rs` are stubs. Known gap: `detail_lines` has no fixture at 160 columns |
 | `apply` | `44e031e3` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_write` | exit 0, 5 passed (W1, W4, W5, W6); orchestrator rerun after rebase. `sync_if_due` takes a `&dyn Fn(&Value) -> State` builder; `wire` passes `build` |
+| `usage-rows` | `ac55900b` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_usage --test cache --test golden_quota` | exit 0, 2 + 8 + 3 passed; orchestrator rerun after rebase. Deviation: `detect_free_quota` stays database-direct because `UsageRow` has no `finish` or `error`; it runs only in the refresher thread |
 | `golden-gen-read` | `9bf615e8` | `python3 ai-pace-rs/tests/golden/gen.py --check` | exit 0, `golden files match`; 28 state, 952 render, 30 usage, 20 cli, 2 watch cases; largest file 2.66 MB |
 
 ## Review notes
