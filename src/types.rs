@@ -122,6 +122,7 @@ pub struct OpenDesignUsage {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UsageData {
     pub claude: ClaudeUsage,
+    #[serde(rename = "opencode")]
     pub workload: Workload,
     pub go_flash: GoFlashUsage,
     pub opendesign: OpenDesignUsage,
@@ -361,18 +362,21 @@ pub struct QuotaRemaining {
     pub thirty_day: Option<f64>,
 }
 
-/// Plan replay economics; the provider-specific model name varies.
+/// Kimi plan replay economics.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct PlanReplay {
-    pub usable_m_tokens_per_cad_hybrid: f64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+pub struct PlanReplayKimi {
+    pub usable_m_tokens_per_cad_hybrid: Option<f64>,
     pub usable_m_tokens_per_cad_kimi: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub usable_m_tokens_per_cad_minimax: Option<f64>,
-    pub copies_per_month_hybrid: f64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copies_per_month_hybrid: Option<f64>,
     pub copies_per_month_100pct_kimi: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+}
+
+/// MiniMax plan replay economics.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlanReplayMinimax {
+    pub usable_m_tokens_per_cad_hybrid: Option<f64>,
+    pub usable_m_tokens_per_cad_minimax: Option<f64>,
+    pub copies_per_month_hybrid: Option<f64>,
     pub copies_per_month_100pct_minimax: Option<f64>,
 }
 
@@ -398,9 +402,10 @@ pub struct PlanWindows {
     pub thirty_day: PlanWindow,
 }
 
-/// One subscription plan in the benchmark.
+/// One subscription plan in the benchmark; the replay shape depends on the
+/// provider the plan was priced for.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Plan {
+pub struct Plan<Replay> {
     pub name: String,
     pub monthly_usd: f64,
     pub cad_monthly: f64,
@@ -412,15 +417,15 @@ pub struct Plan {
     pub five_hour_requests: i64,
     pub weekly_requests: i64,
     pub upgrade_cad: Option<f64>,
-    pub replay: PlanReplay,
+    pub replay: Replay,
     pub windows: PlanWindows,
 }
 
 /// `go` and `go_plus` plans.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Plans {
-    pub go: Plan,
-    pub go_plus: Plan,
+pub struct Plans<Replay> {
+    pub go: Plan<Replay>,
+    pub go_plus: Plan<Replay>,
 }
 
 /// MiniMax benchmark block.
@@ -429,7 +434,7 @@ pub struct MinimaxBench {
     pub model: String,
     pub rates_usd_per_million: Rates,
     pub sessions: Vec<BenchSession>,
-    pub plans: Plans,
+    pub plans: Plans<PlanReplayMinimax>,
 }
 
 /// Benchmark guardrail thresholds.
@@ -488,7 +493,7 @@ pub struct KimiBench {
     pub fx: Fx,
     pub quota_remaining_pct: QuotaRemaining,
     pub sessions: Vec<BenchSession>,
-    pub plans: Plans,
+    pub plans: Plans<PlanReplayKimi>,
     pub minimax: MinimaxBench,
     pub workload: Workload,
     pub replay: BenchmarkReplay,
