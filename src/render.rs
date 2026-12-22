@@ -1504,10 +1504,7 @@ pub fn render(
             if longest(&compact) <= width {
                 return compact;
             }
-            todo!(
-                "card render-mobile owns crate::mobile::render_mobile; merge that card before \
-                 widths below the compact table fall back to phone cards"
-            );
+            return crate::mobile::render_mobile(state, width as u16, plain, color, details, debug);
         }
     }
     text
