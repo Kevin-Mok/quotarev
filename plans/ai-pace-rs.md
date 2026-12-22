@@ -1083,7 +1083,7 @@ under Current context). Another session keeps editing ai-pace, so
 | `args` | `7f1272a9` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test args` | exit 0, 12 passed; orchestrator rerun; argparse error texts copied from Python stderr |
 | `types` | `6c0341ae` (retry) | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test types_roundtrip` | exit 0, 2 passed over 28 golden states after the retry; first run failed on a nullable field |
 | `bench` | `434cbe5c` | `scripts/executable_ai-pace-rs-build && scripts/executable_ai-pace-rs-bench --runs 10` | merged; done-check pending `wire`, by design |
-| fixture refresh | `66702ec4` | `gen.py --check`, `gen_write.py --check` | exit 0; Python `66702ec4` moved 228 of 952 render cases (wide-table heat scale), no other file |
+| fixture refresh | `25327943` | `gen.py --check`, `gen_write.py --check` | exit 0; Python `66702ec4` moved 228 of 952 render cases (wide-table heat scale), no other file |
 | `golden-gen-read` | `9bf615e8` | `python3 ai-pace-rs/tests/golden/gen.py --check` | exit 0, `golden files match`; 28 state, 952 render, 30 usage, 20 cli, 2 watch cases; largest file 2.66 MB |
 
 ## Review notes
