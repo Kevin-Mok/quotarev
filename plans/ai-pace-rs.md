@@ -996,10 +996,10 @@ already declares `backup` and `snapshot`. Each is one worker.
       `docs(plan): add ai-pace-rs`, then push: `bc49651b`, pushed.
 - [x] Wave 1: `scaffold`.
 - [x] Wave 2a: `width` merged.
-- [ ] Wave 2b, 10 workers in total (the user's explicit cap, 2026-12-22
-      17:30): `golden-gen-read`, `golden-gen-write`, `types`, `bench`, `term`,
-      `watch-loop`, `parity-util`, `backup`, `quota-snapshot`, `args`. `types`
-      goes GREEN only after `golden-gen-read` merges.
+- [x] Wave 2b, 10 workers in total (the user's explicit cap, 2026-12-22
+      17:30): `golden-gen-read`, `golden-gen-write`, `types` (one retry),
+      `term`, `watch-loop`, `parity-util`, `backup`, `quota-snapshot`, `args`
+      merged; `bench` merged with its done-check pending `wire`.
 - [ ] Wave 3, after `types` and both generators merge: `pace-core`, `context`,
       `usage-opencode`, `usage-claude`, `quota`, `render-table`,
       `render-mobile`, `apply`, `revert-history` (after `backup` too).
@@ -1081,6 +1081,9 @@ under Current context). Another session keeps editing ai-pace, so
 | `watch-loop` | `29ad49e3` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test watch` | exit 0, 7 passed; orchestrator rerun |
 | `backup` | `ad561367` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test backup` | exit 0, 6 passed; orchestrator rerun |
 | `args` | `7f1272a9` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test args` | exit 0, 12 passed; orchestrator rerun; argparse error texts copied from Python stderr |
+| `types` | `6c0341ae` (retry) | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test types_roundtrip` | exit 0, 2 passed over 28 golden states after the retry; first run failed on a nullable field |
+| `bench` | `434cbe5c` | `scripts/executable_ai-pace-rs-build && scripts/executable_ai-pace-rs-bench --runs 10` | merged; done-check pending `wire`, by design |
+| fixture refresh | `66702ec4` | `gen.py --check`, `gen_write.py --check` | exit 0; Python `66702ec4` moved 228 of 952 render cases (wide-table heat scale), no other file |
 | `golden-gen-read` | `9bf615e8` | `python3 ai-pace-rs/tests/golden/gen.py --check` | exit 0, `golden files match`; 28 state, 952 render, 30 usage, 20 cli, 2 watch cases; largest file 2.66 MB |
 
 ## Review notes
