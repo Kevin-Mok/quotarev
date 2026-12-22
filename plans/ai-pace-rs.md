@@ -287,9 +287,9 @@ in `scaffold`; later cards only fill their own files.
 | --- | --- | --- | --- |
 | 1 | `scaffold` | `ai-pace-rs/Cargo.toml`, `Cargo.lock`, `src/lib.rs`, `src/main.rs`, `src/args.rs`, `src/paths.rs`, empty stubs for the other modules, `tests/paths.rs`, `.gitignore` | - |
 | 2 | `golden-gen-read` | `tests/golden/gen.py`, `tests/golden/*.jsonl`, `width_table.bin`, `BASELINE.json`, `README.md`, `tests/golden/fixtures/*` | `scaffold` |
-| 3 | `golden-gen-write` | `tests/golden/write_cases.jsonl`, the write section of `gen.py` | `golden-gen-read` |
-| 3 | `types` | `src/types.rs`, `tests/types_roundtrip.rs` | `golden-gen-read` |
-| 3 | `width` | `src/width.rs`, `tests/width.rs` | `golden-gen-read` |
+| 2 | `golden-gen-write` | `tests/golden/gen_write.py`, `tests/golden/write_cases.jsonl` | `scaffold` |
+| 2 | `types` | `src/types.rs`, `tests/types_roundtrip.rs` | `scaffold`; its done-check needs `golden-gen-read` |
+| 2 | `width` | `src/width.rs`, `tests/width.rs` | `width_table.bin` on `main` |
 | 4 | `pace-core` | `src/pace.rs`, `tests/golden_pace.rs` | `types` |
 | 4 | `context` | `src/context.rs`, `tests/golden_context.rs` | `types` |
 | 4 | `usage-opencode` | `src/usage.rs`, `src/cache.rs`, `tests/golden_usage.rs`, `tests/cache.rs` | `types` |
@@ -302,7 +302,7 @@ in `scaffold`; later cards only fill their own files.
 | 5 | `build` | `src/build.rs`, `src/bench.rs`, `tests/golden_state.rs` | `pace-core`, `usage-opencode` |
 | 6 | `watch` | `src/watch.rs`, `src/term.rs`, `tests/watch.rs` | `build`, `render-table`, `quota` |
 | 6 | `wire` | `src/main.rs`, `src/args.rs`, `tests/golden_cli.rs` | all above |
-| 7 | `bench` | `scripts/executable_ai-pace-rs-build`, `scripts/executable_ai-pace-rs-bench`, `docs/ai-pace-rs.md`, `docs/smoke-tests.md`, `README.md` | `wire` |
+| 7 | `bench` | `scripts/executable_ai-pace-rs-build`, `scripts/executable_ai-pace-rs-bench`, `docs/ai-pace-rs.md`, `docs/smoke-tests.md`, `README.md` | nothing for the scripts and docs; its done-check needs `wire` |
 
 Every card's report: status, files with +lines -lines, commands with exit codes,
 risks. The user approved the swarm on 2026-12-22 (1214-eco, max 10). The
@@ -447,8 +447,9 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
 ### `golden-gen-write`
 
 - Goal: the write-path Rust tests compare against recorded file trees.
-- Files: `tests/golden/write_cases.jsonl` and the write section of `gen.py`.
-  Forbidden: other cards' outputs.
+- Files: `tests/golden/gen_write.py`, `tests/golden/write_cases.jsonl`.
+  `gen_write.py` is self-contained: it loads the Python module itself and
+  never imports `gen.py`. Forbidden: other cards' outputs.
 - Contract: each line is `{"id", "argv", "setup", "expected_files", "stdout",
   "stderr", "exit"}`. `setup` maps paths relative to a temp `HOME` to content;
   the temp tree contains `linux-config/dot_config/opencode/opencode.json` and
@@ -463,9 +464,10 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
   `--sync-if-due` with it older than 240 s; W6 `--route-opencode` with no knob
   drift; W7 `--export-history <tmp>/ledger.json`; W8 `--revert` with no
   backups.
-- RED then GREEN: RED: `--check` exits 1 (file missing). GREEN: exits 0.
+- RED then GREEN: RED: `python3 ai-pace-rs/tests/golden/gen_write.py --check`
+  exits 1 (file missing). GREEN: exits 0.
 - Done-check (unverified):
-  `python3 ai-pace-rs/tests/golden/gen.py --check && test $(wc -l < ai-pace-rs/tests/golden/write_cases.jsonl) -eq 8`
+  `python3 ai-pace-rs/tests/golden/gen_write.py --check && test $(wc -l < ai-pace-rs/tests/golden/write_cases.jsonl) -eq 8`
   exits 0.
 - Commit: `test(ai-pace-rs): add write-path golden fixtures`
 
@@ -484,8 +486,14 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
   model, tokens, cost, raw_flags }` where `raw_flags` holds one bool per SQL
   `LIKE` in the Python sources. Numbers are `f64` where Python has floats and
   `i64` where it has ints; the test treats `1` and `1.0` as equal.
-- Steps: read one golden state; write the structs; write the test; fill gaps
-  until the test passes for every line.
+- Steps: the golden files may not exist when this card starts. Get sample
+  states by running Python `build` yourself with `quota_with_cursor()`,
+  `throttled_quota(now)` and `benchmark_quota(now)` from
+  `tests/test_ai_pace_lanes.py`. Write the structs and the round-trip test
+  against `tests/golden/state_cases.jsonl` anyway. If that file is still
+  missing at the end, report Status: done-pending-goldens with the test's
+  compile status; the orchestrator runs it to GREEN after `golden-gen-read`
+  merges.
 - RED then GREEN: RED: the test fails to compile (`State` undefined). GREEN:
   for every `state_cases.jsonl` line, `serde_json::to_value(state) == case["state"]`
   and the same for `inputs`.
@@ -497,7 +505,9 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
 ### `width`
 
 - Goal: Rust `dwidth` equals Python's for every code point.
-- Files: `src/width.rs`, `tests/width.rs`.
+- Files: `src/width.rs`, `tests/width.rs`. The orchestrator committed
+  `width_table.bin` on `main` before this card; `golden-gen-read` regenerates
+  identical bytes.
 - Contract: `pub fn dwidth(text: &str) -> usize` and `pub fn pad(text: &str,
   width: usize, right: bool) -> String`, ported from Python `dwidth` and
   `pad`. `char_width` reads `include_bytes!("../tests/golden/width_table.bin")`
@@ -782,15 +792,15 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
 - [x] Commit this plan and `prompts/ai-pace-rs.md` with subject
       `docs(plan): add ai-pace-rs`, then push: `bc49651b`, pushed.
 - [x] Wave 1: `scaffold`.
-- [ ] Wave 2: `golden-gen-read`.
-- [ ] Wave 3: `types`, `width`, `golden-gen-write` in parallel.
-- [ ] Wave 4: `pace-core`, `context`, `usage-opencode`, `usage-claude`,
-      `quota`, `render-table`, `render-mobile`, `apply`, `revert-history` in
-      parallel, one worktree each.
-- [ ] Wave 5: `build`.
-- [ ] Wave 6: `watch`, then `wire`.
-- [ ] Wave 7: `bench`; run `refresh-config` so the two `executable_` scripts
-      install.
+- [ ] Wave 2: `golden-gen-read`, `golden-gen-write`, `types`, `width` in
+      parallel, one worktree each. `types` goes GREEN only after
+      `golden-gen-read` merges.
+- [ ] Wave 3: `pace-core`, `context`, `usage-opencode`, `usage-claude`,
+      `quota`, `render-table`, `render-mobile`, `apply`, `revert-history`,
+      `bench` in parallel, one worktree each.
+- [ ] Wave 4: `build`.
+- [ ] Wave 5: `watch`, then `wire`; `bench` done-check; run `refresh-config`
+      so the two `executable_` scripts install.
 - [ ] Record benchmark evidence and the final sha256 comparison under
       Verification evidence.
 
@@ -828,6 +838,7 @@ Automated, at the end (run fresh and record output and exit status):
 
     cargo test --release --manifest-path ai-pace-rs/Cargo.toml
     python3 ai-pace-rs/tests/golden/gen.py --check
+    python3 ai-pace-rs/tests/golden/gen_write.py --check
     scripts/executable_ai-pace-rs-build && scripts/executable_ai-pace-rs-bench --runs 10
     sha256sum dot_local/bin/executable_ai-pace dot_local/bin/ai_pace_benchmark.py dot_local/bin/ai_pace_history.py tests/test_ai_pace_*.py
     python3 -m pytest tests/test_ai_pace_lanes.py tests/test_ai_pace_mobile.py -q
@@ -869,8 +880,10 @@ under Current context). Another session keeps editing ai-pace, so
   while bare `--watch` is 1.0 s (`wire` reconciles); `--help` is handled before
   `args::parse`; tests that set `AI_PACE_RS_*` variables mutate process env and
   must serialize with a mutex like `tests/paths.rs` does.
-- `golden-gen-write` edits `gen.py`, so it runs after `golden-gen-read`, not
-  beside it.
+- 2026-12-22 17:15, user asked to swarm more: `golden-gen-write` got its own
+  `gen_write.py`, `width_table.bin` was committed first, `types` starts on
+  self-computed samples, and `bench` moved into wave 3. Cap stays 10 minus
+  other sessions' eco workers.
 
 ## Self-check
 
