@@ -1142,6 +1142,7 @@ under Current context). Another session keeps editing ai-pace, so
 | `pace-core` | `5511db85` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_pace` | exit 0, 2 passed (22 helpers, 42 checks); orchestrator rerun after rebase |
 | `revert-history` | `66be0fc5` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_history` | exit 0, 5 passed incl. a differential test against Python `build_usage_history`; orchestrator rerun after rebase. `load_quota_payload` has no 60 s timeout; `wire` routes it through `snapshot` |
 | `render-table` | `3af284a6` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_render` | exit 0 with 340 cases byte-exact; 440 mobile and 116 debug cases skipped by a guard while `mobile.rs` and `bench.rs` are stubs. Known gap: `detail_lines` has no fixture at 160 columns |
+| `apply` | `44e031e3` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_write` | exit 0, 5 passed (W1, W4, W5, W6); orchestrator rerun after rebase. `sync_if_due` takes a `&dyn Fn(&Value) -> State` builder; `wire` passes `build` |
 | `golden-gen-read` | `9bf615e8` | `python3 ai-pace-rs/tests/golden/gen.py --check` | exit 0, `golden files match`; 28 state, 952 render, 30 usage, 20 cli, 2 watch cases; largest file 2.66 MB |
 
 ## Review notes
