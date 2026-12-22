@@ -1062,6 +1062,8 @@ under Current context). Another session keeps editing ai-pace, so
 | `scaffold` | `9a920fc2` | `cargo build --release ... && ai-pace-rs --version && test -z "$(git status --short ai-pace-rs \| grep target)"` | exit 0, `ai-pace-rs 0.1.0`; orchestrator rerun; `cargo test --release` 3 passed |
 | `width` | `bacf1379` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test width` | exit 0, 5 passed; orchestrator rerun |
 | `golden-gen-write` | `808cde53` | `python3 ai-pace-rs/tests/golden/gen_write.py --check && test $(wc -l < .../write_cases.jsonl) -eq 8` | exit 0, 8 cases match; orchestrator rerun after rebase |
+| `term` | `00a87ce5` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test term` | exit 0, 4 passed; orchestrator rerun; port matches Python `shutil.get_terminal_size(fallback=(120, 24))` precedence |
+| `parity-util` | `ab22277a` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test parity_util` | exit 0, 12 passed; orchestrator rerun |
 | `golden-gen-read` | `9bf615e8` | `python3 ai-pace-rs/tests/golden/gen.py --check` | exit 0, `golden files match`; 28 state, 952 render, 30 usage, 20 cli, 2 watch cases; largest file 2.66 MB |
 
 ## Review notes
