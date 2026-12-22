@@ -772,6 +772,13 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
 > `pub`; if it is not `pub`, report that as a question instead of editing
 > `render.rs`. Build each frame from `cache::refresh_all` and the
 > `_from_rows` loaders from card `usage-rows`; never call the database-direct
+> loaders or `detect_free_quota` on the frame path. Replace the two `todo!()`
+> calls in `src/render.rs` with `crate::mobile::render_mobile` (narrow branch)
+> and `crate::bench::render_kimi` (debug branch), then make the skip guard in
+> `tests/golden_render.rs` fail instead of skip; the target is 896 checked. You
+> may edit `src/render.rs` and `tests/golden_render.rs` for that only. Route
+> `history::load_quota_payload` through `snapshot::fetch_snapshot` so it keeps
+> the 60 s timeout.
 > loaders or `detect_free_quota` on the frame path. Spawn exactly one `quota`
 > refresher per state dir and keep its receiver alive. Dedupe after `context`, `pace-core` and `render-table`
 > merge: `context.rs` holds private copies of `free_pool_line`,
@@ -1134,6 +1141,7 @@ under Current context). Another session keeps editing ai-pace, so
 | `quota` | `043c2f17` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_quota` | exit 0, 3 passed; orchestrator rerun after rebase. Deviation: `detect_free_quota` queries SQLite directly (as Python does) instead of taking cached rows; it must run only in the refresher thread. Follow-up: feed it `cache::refresh` rows |
 | `pace-core` | `5511db85` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_pace` | exit 0, 2 passed (22 helpers, 42 checks); orchestrator rerun after rebase |
 | `revert-history` | `66be0fc5` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_history` | exit 0, 5 passed incl. a differential test against Python `build_usage_history`; orchestrator rerun after rebase. `load_quota_payload` has no 60 s timeout; `wire` routes it through `snapshot` |
+| `render-table` | `3af284a6` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_render` | exit 0 with 340 cases byte-exact; 440 mobile and 116 debug cases skipped by a guard while `mobile.rs` and `bench.rs` are stubs. Known gap: `detail_lines` has no fixture at 160 columns |
 | `golden-gen-read` | `9bf615e8` | `python3 ai-pace-rs/tests/golden/gen.py --check` | exit 0, `golden files match`; 28 state, 952 render, 30 usage, 20 cli, 2 watch cases; largest file 2.66 MB |
 
 ## Review notes
