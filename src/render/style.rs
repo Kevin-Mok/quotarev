@@ -42,6 +42,8 @@ const SCALE_STOPS: [(f64, &str); 4] = [
 ];
 
 const PACE_GREEN_ROOM: f64 = 2.0;
+const PACE_MAX_ROOM: f64 = 64.0;
+const PACE_TOP_GREEN: &str = "38;2;40;255;100";
 
 const DURATION_UNITS: [(char, f64); 3] = [('d', 24.0), ('h', 1.0), ('m', 1.0 / 60.0)];
 
@@ -134,22 +136,33 @@ pub(super) fn pace_color(burn: Option<f64>) -> Option<&'static str> {
 
 /// Python `pace_cell_color`: colour a Pace cell by headroom, not raw rank.
 /// `push Nx` is spare capacity: hold (N <= 1x) is yellow and the gradient
-/// reaches full green by `push 2.0x`, so a lane's large multiples cannot
-/// turn an ordinary push red. Over-pace (`Nx fast`) stays red.
+/// reaches full green by `push 2.0x`, then keeps brightening on a log scale
+/// up to `push 64x`, so `push 75x` reads far greener than `push 2.0x` and no
+/// push can turn an ordinary lane red. Over-pace (`Nx fast`) stays red.
 pub(super) fn pace_cell_color(text: &str, burn: Option<f64>) -> Option<String> {
     if matches!(burn, Some(burn) if burn > 1.25) {
         return Some("red".to_owned());
     }
     let lowered = text.to_lowercase();
     if lowered.contains("full headroom") {
-        return Some("green".to_owned());
+        return Some(PACE_TOP_GREEN.to_owned());
     }
     if lowered.contains("push") {
         if let Some(room) = cell_x(text) {
+            if room <= PACE_GREEN_ROOM {
+                return Some(mix_style(
+                    "yellow",
+                    "green",
+                    (room - 1.0) / (PACE_GREEN_ROOM - 1.0),
+                ));
+            }
+            // Log-compress the spare-capacity tail so each further multiple
+            // still visibly brightens instead of flatlining at the palette
+            // green.
             return Some(mix_style(
-                "yellow",
                 "green",
-                (room - 1.0) / (PACE_GREEN_ROOM - 1.0),
+                PACE_TOP_GREEN,
+                (room / PACE_GREEN_ROOM).ln() / (PACE_MAX_ROOM / PACE_GREEN_ROOM).ln(),
             ));
         }
     }

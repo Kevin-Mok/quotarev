@@ -3,6 +3,6 @@
   "python": {
     "dot_local/bin/ai_pace_benchmark.py": "b108016c211063180d3fea02c9a43ba83bd673f854b8c5fb310a91dcb33bdce9",
     "dot_local/bin/ai_pace_history.py": "eb5adfcb3f482a96d7dbae1081ec7363709b006f177b33797236abfe76f0093b",
-    "dot_local/bin/executable_ai-pace": "b313d1edb85c029f7f7d539400e14e3b82361ebbc8ca815cefadebb66a412070"
+    "dot_local/bin/executable_ai-pace": "774b33f55844ebd6e560d5afc41e776e3e0525b3be8bf088c81bfe4177fe7713"
   }
 }
