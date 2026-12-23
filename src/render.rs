@@ -1466,7 +1466,12 @@ pub fn render_wide(
     }
 
     if debug {
-        todo!("card build owns crate::bench::render_kimi; merge that card before using --debug");
+        let painter = |text: &str, style: Option<&str>| paint(text, style, plain, color);
+        let kimi_lines = crate::bench::render_kimi(state, false, plain, color, &painter);
+        if !kimi_lines.is_empty() {
+            out.push(String::new());
+            out.extend(kimi_lines);
+        }
     }
 
     let text = abbrev_ds(&out.join("\n"));

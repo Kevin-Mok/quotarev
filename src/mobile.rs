@@ -1388,10 +1388,20 @@ pub fn render_mobile(
             }
         }
     }
-    // The `--debug` model-bench block is `render_kimi`, owned by `src/bench.rs`
-    // (card `build`). No mobile golden case turns `--debug` on, so this card
-    // leaves it to the card that ports the bench and wires it here.
-    let _ = debug;
+    if debug {
+        let painter = |text: &str, _style: Option<&str>| text.to_string();
+        let kimi_lines = crate::bench::render_kimi(state, false, true, false, &painter);
+        if !kimi_lines.is_empty() {
+            out.push(String::new());
+            for line in &kimi_lines {
+                if line.trim().is_empty() {
+                    out.push(String::new());
+                } else {
+                    out.extend(wrap_text(line.trim(), width, "  "));
+                }
+            }
+        }
+    }
 
     let text = abbrev_ds(&out.join("\n"));
     if color && !plain {
