@@ -1,16 +1,11 @@
-# ai-pace-rs build and benchmark
+# ai-pace-rs
 
 `ai-pace-rs` is a side-by-side Rust port of the `ai-pace` quota dashboard and
-machine interfaces, built so the render path reads cached state and never waits
-on the network. This page covers how to build and install it, how the benchmark
-script gates on the acceptance budgets, where its caches live, and which
-`AI_PACE_RS_*` seams keep tests and experiments away from live state.
-
-Python `ai-pace` stays the production dashboard and router. `ai-pace-rs` is
-installed beside it, under a separate name and a separate state directory, and
-never rewrites Python's cache. Until the `wire` card lands, `ai-pace-rs`
-answers only `--version` and `--help`; every other invocation exits 70 with
-`ai-pace-rs: not implemented until card wire`.
+machine interfaces. It renders the same table, JSON and harness prompts, but a
+frame reads pre-parsed caches instead of the network and 455 MB of history, so
+a repaint costs milliseconds rather than seconds. Python `ai-pace` stays the
+production dashboard and router: the Rust binary lives beside it under its own
+name, its own state directory and its own environment seams.
 
 ## Build and install
 
@@ -21,23 +16,37 @@ scripts/executable_ai-pace-rs-build
 ```
 
 The script runs `cargo build --release --manifest-path ai-pace-rs/Cargo.toml`,
-then `install -m 0755 ai-pace-rs/target/release/ai-pace-rs
-~/.local/bin/ai-pace-rs`. Rebuilding is incremental, and the installed copy is
-replaced in place, so the Python `ai-pace` binary is untouched. It exits 0 on
-success and 1 on a build or install error. Pass `--plain` (or set `NO_COLOR`)
-for ASCII output.
+then installs the result with `install -m 0755
+ai-pace-rs/target/release/ai-pace-rs ~/.local/bin/ai-pace-rs`. Rebuilding is
+incremental, the installed copy is replaced in place, and the Python `ai-pace`
+binary is untouched. Exit 0 means the binary is installed; exit 1 means a build
+or install error.
 
-The crate itself also builds and tests with plain Cargo:
+The crate also builds and tests directly:
 
 ```sh
 cargo test --release --manifest-path ai-pace-rs/Cargo.toml
 ```
 
-That suite is the parity gate: golden CLI, render and JSON cases must match the
-Python output. Test-only state goes through the `AI_PACE_RS_*` seams, never the
-live caches.
+That suite is the parity gate: golden CLI, render, state and cache cases must
+match the recorded Python output. Tests route their state through the
+`AI_PACE_RS_*` seams and never read the live caches.
 
-## Benchmark
+Help lists the full flag surface:
+
+```sh
+ai-pace-rs --help
+```
+
+Flags in the help text: `--quiet`, `--sync-if-due`, `--json`, `--context`,
+`--for <harness>`, `--model <role>`, `--command <role>`, `--model-bench`,
+`--kimi-bench`, `--watch [SECONDS]`, `--once`, `--details`, `--mobile`,
+`--wide`, `--plain`, `--debug`, `--apply [--yes]`, `--history`, `--revert`,
+`--export-history [path]`, `--at '<date>'`, plus `--help` and `--version`. The
+usage line also accepts `--route-opencode`. Rust takes exact flag names only;
+argparse prefix abbreviations such as `--js` are rejected.
+
+## Benchmark and budgets
 
 ```sh
 scripts/executable_ai-pace-rs-bench            # 10 runs after 1 warmup
@@ -49,8 +58,8 @@ scripts/executable_ai-pace-rs-bench --plain    # ASCII output
 The script prints the load average first, warns when it exceeds 6, and still
 asserts the budgets. Both Python commands it runs write live Python state,
 exactly like the running 5-second dashboards; they are not read-only. The Rust
-side only writes under `~/.cache/ai-pace-rs`. It exits 0 when every budget
-passes, 1 when one fails, and 2 on a usage error.
+side writes only under `~/.cache/ai-pace-rs`. Exit 0 means every budget passed,
+1 means one failed, 2 means a usage error.
 
 | ID | Check | Budget |
 | --- | --- | --- |
@@ -78,6 +87,46 @@ The benchmark is destructive only to the Rust cache: it removes
 Do not run it in the middle of another `ai-pace-rs` watch if you need that
 warm state; it will be rebuilt.
 
+## How a frame is built
+
+Watch mode splits fetching from painting. A refresher thread runs
+`quota-axi --json --max-age 30s` (60 s timeout, stderr drained on its own
+thread) and computes the free-Flash verdict with the database-direct
+`quota::free_flash_guard`, sends the pair over a channel, then sleeps 30 s. A
+failed fetch keeps the previous snapshot and retries on the next tick. The
+thread exits when the receiver is dropped.
+
+Each frame then does no network and no SQLite read:
+
+1. Drain the channel with `try_recv`, keeping the newest payload and verdict.
+2. `cache::refresh_all(paths, now_ms)` refreshes `usage-cache.json` and returns
+   the rows plus the all-time Kimi map.
+3. Rebuild the usage: `usage::workload_from_rows`,
+   `usage::go_flash_spend_from_rows` and `usage::opendesign_spend_from_rows`
+   reduce the cached rows, `usage::kimi_all_time_from_map` replaces
+   `workload.kimi_spend`, and `claude::load` parses only appended JSONL bytes
+   from `claude-usage-cache.json`.
+4. `build::build` turns those inputs into a `State` in memory.
+5. `render::render` (or `mobile::render_mobile` when `--mobile` or the terminal
+   is narrower than 100 columns) paints the frame; `watch::watch_dashboard`
+   clears or alt-screens it on a 1 s tick.
+
+The first live frame comes from `quota-snapshot.json` when one exists, otherwise
+from one synchronous `fetch_snapshot`, so a cold start paints as soon as the
+usage cache is rebuilt and never waits a whole refresher period. Live watch then
+writes `routing-state.json` and re-applies the routing context file per frame,
+exactly as Python's `watch_frame` does; `--at` frames only render. SIGINT sets
+`watch::INTERRUPTED`, the loop repaints nothing more, restores the alternate
+screen and exits 130.
+
+One-shot modes (`--json`, `--context`, `--for`, `--model`, `--command`,
+`--quiet`, `--once`, `--details`, `--wide`, `--mobile`, `--plain`, `--debug`,
+`--model-bench`, `--history`, `--revert`, `--export-history`, `--sync-if-due`,
+`--route-opencode`, `--apply`) share `resolve_payload`: a snapshot younger than
+60 s is served as is, otherwise the binary prints `⏳ ai-pace-rs: fetching
+quota…` to stderr and fetches once. Their state comes from the database-direct
+loaders, matching Python, and `--at` never writes live state.
+
 ## Cache layout
 
 All Rust state lives under `~/.cache/ai-pace-rs`, never Python's
@@ -85,18 +134,22 @@ All Rust state lives under `~/.cache/ai-pace-rs`, never Python's
 
 | Path | Contents |
 | --- | --- |
-| `quota-snapshot.json` | `{"fetched_at": <unix seconds>, "payload": <quota-axi output>}`, replaced by write-to-temp-then-rename so frames read it without locking |
-| `usage-cache.json` | OpenCode usage rows, schema, watermark and Kimi bookkeeping |
-| `usage-cache.json.lock` | `flock` target that serialises usage-cache refreshes |
-| `claude-usage-cache.json` | per-JSONL-file byte offsets and parsed Claude events |
-| `routing-state.json` | routing decision written by `--quiet` |
+| `quota-snapshot.json` | `{"fetched_at": <unix seconds>, "payload": <quota-axi output>}`, replaced through `.tmp` plus rename so frames read it without locking |
+| `usage-cache.json` | schema 3: `db_path`, `watermark_ms`, `reconciled_ms`, windowed `rows`, all-time Kimi `kimi_all_time` with tokens and database cost per row, `kimi_checked_ms` |
+| `usage-cache.json.lock` | `flock` target that serialises usage-cache refreshes across processes |
+| `claude-usage-cache.json` | schema 1: per JSONL file size, mtime, byte offset and parsed events |
+| `routing-state.json` | state written by one-shot modes and by each live watch frame |
 | `backups/<batch>/` | copies made before an applied change |
 | `history.jsonl` | append-only applied-change log |
 
 Quota reads come from `quota-axi --json --max-age 30s`; the snapshot is fresh
-for 60 s. Usage is a delta parse: each tick reads rows newer than the watermark
-minus 15 minutes, and every 15 s a reconcile pass checks rows updated recently.
-Claude events are parsed from the cached byte offset when the file only grew.
+for 60 s, and `AI_PACE_RS_QUOTA_FILE` replaces both the subprocess and the cache
+with one payload file. Usage is a delta parse: each tick reads rows newer than
+`watermark_ms` minus 15 minutes, every 15 s a reconcile pass catches rows whose
+`time_updated` rose, rows past 32 days are dropped, and the all-time Kimi map is
+recounted every 24 h. A missing, corrupt, foreign-path or older-schema cache
+rebuilds from scratch. Claude files are parsed from the cached offset while they
+only grew; a shrunk file is re-parsed from byte 0.
 
 ## `AI_PACE_RS_*` seams
 
@@ -112,8 +165,8 @@ first, then the Python alias when one exists, then the same default as
 | `AI_PACE_RS_OPENCODE_DB` (alias `AI_PACE_OPENCODE_DB`) | `$HOME/.local/share/opencode/opencode.db` |
 | `AI_PACE_RS_CLAUDE_PROJECTS` (alias `AI_PACE_CLAUDE_PROJECTS`) | `$HOME/.claude/projects` |
 | `AI_PACE_RS_CODEX_CONFIG` (alias `AI_PACE_CODEX_CONFIG`) | `$HOME/.codex/config.toml` |
-| `AI_PACE_RS_OPENCODE_BIN` | `opencode` on `PATH`, else `$HOME/.opencode/bin/opencode` |
-| `AI_PACE_RS_QUOTA_BIN` | `quota-axi` |
+| `AI_PACE_RS_OPENCODE_BIN` | first `opencode` on `PATH`, else `$HOME/.opencode/bin/opencode` |
+| `AI_PACE_RS_QUOTA_BIN` | `quota-axi` on `PATH` |
 | `AI_PACE_RS_QUOTA_FILE` | unset; when set, replaces the quota subprocess with that JSON file |
 
 Set `AI_PACE_RS_HOME`, `AI_PACE_RS_STATE_DIR` and `AI_PACE_RS_OPENCODE_DB` to
@@ -123,9 +176,49 @@ never read or write live quota, usage, Claude or harness state.
 ## Write-flag guard
 
 While Python stays in production, the Rust binary must not rewrite live harness
-config. `--apply`, `--revert`, `--sync-if-due` and `--route-opencode` exit 2
-with `ai-pace-rs: write flags need AI_PACE_RS_HOME until switch-over` when
-`AI_PACE_RS_HOME` is unset. Setting it to a temporary home lets the ported write
-paths and their golden tests run against a sandbox instead of
+config. `--apply`, `--revert`, `--route-opencode` and a live `--sync-if-due`
+exit 2 with `ai-pace-rs: write flags need AI_PACE_RS_HOME until switch-over`
+when `AI_PACE_RS_HOME` is unset or empty. Setting it to a temporary home lets
+the ported write paths and their golden tests run against a sandbox instead of
 `~/.config/opencode/opencode.json`, `~/.claude/CLAUDE.md` or
-`~/.codex/config.toml`.
+`~/.codex/config.toml`. A `--sync-if-due` combined with `--at` is a dry run and
+passes the guard.
+
+## Known gaps
+
+- Python `ai-pace` is still the production binary. Fish aliases, i3 blocks,
+  systemd units and plugins are not repointed; that is a follow-up plan after
+  the benchmark, tracked in `plans/ai-pace-rs.md`.
+- `--export-history` calls `history::load_quota_payload`, which runs
+  `quota-axi --json` with no 60 s timeout, unlike `snapshot::fetch_snapshot`.
+- `history::abbrev_ds` is a private copy of `context::abbrev_ds`.
+- `--json` key order and integer-shaped numbers are restored by
+  `python_state_value` in `src/main.rs`; `types` serialization alone does not
+  reproduce Python's ordering.
+- `types::Warning` carries only `text`, so Python's ` — <sub>` suffix on a
+  warning with a sub-message is unported; no golden case has one.
+- Bare `--watch` is 1 s in the Rust binary; Python's is 5 s.
+- The `--debug` `detail_lines` layout has no golden fixture at 160 columns.
+- Argparse prefix abbreviations are unsupported by design.
+
+## Python baseline pin
+
+The Rust goldens are generated from the Python sources and pinned by hash, so
+the port cannot drift silently while `ai-pace` is edited:
+
+- `ai-pace-rs/tests/golden/BASELINE.json` records the sha256 of
+  `dot_local/bin/executable_ai-pace`, `ai_pace_benchmark.py` and
+  `ai_pace_history.py`.
+- `python3 ai-pace-rs/tests/golden/gen.py --check` exits 2 when a pinned
+  source hash changed, 1 when a fixture differs, and 0 with `golden files
+  match` otherwise.
+- `python3 ai-pace-rs/tests/golden/gen_write.py --check` does the same for the
+  write-path file trees in `write_cases.jsonl`.
+- After an intended Python change, run
+  `python3 ai-pace-rs/tests/golden/gen.py --write` and
+  `python3 ai-pace-rs/tests/golden/gen_write.py --write`, review the fixture
+  diff, then re-run both `--check` commands and the Cargo suite.
+
+Run the checks in a clean worktree: the main checkout may carry another
+session's uncommitted `ai-pace` edits, which the baseline intentionally
+rejects.
