@@ -89,43 +89,43 @@ warm state; it will be rebuilt.
 
 ## How a frame is built
 
-Watch mode splits fetching from painting. A refresher thread runs
-`quota-axi --json --max-age 30s` (60 s timeout, stderr drained on its own
-thread) and computes the free-Flash verdict with the database-direct
-`quota::free_flash_guard`, sends the pair over a channel, then sleeps 30 s. A
-failed fetch keeps the previous snapshot and retries on the next tick. The
-thread exits when the receiver is dropped.
+Watch mode splits fetching and cache maintenance from painting. A refresher
+thread fetches `quota-axi --json --max-age 30s` (60 s timeout, stderr drained on
+its own thread) immediately and then every 30 s, refreshing `usage-cache.json`
+and the free-Flash verdict from the cached rows on every tick. It sends the
+payload, cached rows and verdict over a channel; a failed fetch keeps the
+previous snapshot and retries on the next tick. The thread exits when the
+receiver is dropped.
 
 Each frame then does no network and no SQLite read:
 
-1. Drain the channel with `try_recv`, keeping the newest payload and verdict.
-2. `cache::refresh_all(paths, now_ms)` refreshes `usage-cache.json` and returns
-   the rows plus the all-time Kimi map.
-3. Rebuild the usage: `usage::workload_from_rows`,
-   `usage::go_flash_spend_from_rows` and `usage::opendesign_spend_from_rows`
-   reduce the cached rows, `usage::kimi_all_time_from_map` replaces
-   `workload.kimi_spend`, and `claude::load` parses only appended JSONL bytes
-   from `claude-usage-cache.json`.
-4. `build::build` turns those inputs into a `State` in memory.
-5. `render::render` (or `mobile::render_mobile` when `--mobile` or the terminal
+1. Drain the channel with `try_recv`, keeping the newest payload, rows and
+   verdict. Before the first reading arrives, the loop paints a short
+   `⏳ Loading…` frame so a cold start is visible immediately.
+2. Rebuild the usage from the delivered cache file:
+   `usage::workload_from_rows`, `usage::go_flash_spend_from_rows` and
+   `usage::opendesign_spend_from_rows` reduce the cached rows,
+   `usage::kimi_all_time_from_map` replaces `workload.kimi_spend`, and
+   `claude::load` parses only appended JSONL bytes from
+   `claude-usage-cache.json`.
+3. `build::build` turns those inputs into a `State` in memory.
+4. `render::render` (or `mobile::render_mobile` when `--mobile` or the terminal
    is narrower than 100 columns) paints the frame; `watch::watch_dashboard`
    clears or alt-screens it on a 1 s tick.
 
-The first live frame comes from `quota-snapshot.json` when one exists, otherwise
-from one synchronous `fetch_snapshot`, so a cold start paints as soon as the
-usage cache is rebuilt and never waits a whole refresher period. Live watch then
-writes `routing-state.json` and re-applies the routing context file per frame,
-exactly as Python's `watch_frame` does; `--at` frames only render. SIGINT sets
-`watch::INTERRUPTED`, the loop repaints nothing more, restores the alternate
-screen and exits 130.
+Live watch writes `routing-state.json` and re-applies the routing context file
+per frame, exactly as Python's `watch_frame` does; `--at` frames only render.
+SIGINT sets `watch::INTERRUPTED`, the loop repaints nothing more, restores the
+alternate screen and exits 130; normal completion exits 0.
 
 One-shot modes (`--json`, `--context`, `--for`, `--model`, `--command`,
 `--quiet`, `--once`, `--details`, `--wide`, `--mobile`, `--plain`, `--debug`,
 `--model-bench`, `--history`, `--revert`, `--export-history`, `--sync-if-due`,
 `--route-opencode`, `--apply`) share `resolve_payload`: a snapshot younger than
 60 s is served as is, otherwise the binary prints `⏳ ai-pace-rs: fetching
-quota…` to stderr and fetches once. Their state comes from the database-direct
-loaders, matching Python, and `--at` never writes live state.
+quota…` to stderr and fetches once. Their state comes from the shared usage
+cache and the same row-based free-Flash verdict as watch frames, matching
+Python's output; `--at` never writes live state.
 
 ## Cache layout
 
@@ -136,8 +136,9 @@ All Rust state lives under `~/.cache/ai-pace-rs`, never Python's
 | --- | --- |
 | `quota-snapshot.json` | `{"fetched_at": <unix seconds>, "payload": <quota-axi output>}`, replaced through `.tmp` plus rename so frames read it without locking |
 | `usage-cache.json` | schema 3: `db_path`, `watermark_ms`, `reconciled_ms`, windowed `rows`, all-time Kimi `kimi_all_time` with tokens and database cost per row, `kimi_checked_ms` |
+| `usage-cache.bin` | compact mirror of the JSON cache, keyed by the JSON file's length and mtime for fast warm reads; stale mirrors fall back to JSON |
 | `usage-cache.json.lock` | `flock` target that serialises usage-cache refreshes across processes |
-| `claude-usage-cache.json` | schema 1: per JSONL file size, mtime, byte offset and parsed events |
+| `claude-usage-cache.json` | schema 1: per JSONL file size, mtime, byte offset and parsed events, plus directory mtimes and walk order for warm-tree detection |
 | `routing-state.json` | state written by one-shot modes and by each live watch frame |
 | `backups/<batch>/` | copies made before an applied change |
 | `history.jsonl` | append-only applied-change log |
@@ -148,8 +149,9 @@ with one payload file. Usage is a delta parse: each tick reads rows newer than
 `watermark_ms` minus 15 minutes, every 15 s a reconcile pass catches rows whose
 `time_updated` rose, rows past 32 days are dropped, and the all-time Kimi map is
 recounted every 24 h. A missing, corrupt, foreign-path or older-schema cache
-rebuilds from scratch. Claude files are parsed from the cached offset while they
-only grew; a shrunk file is re-parsed from byte 0.
+rebuilds from scratch; an unchanged refresh skips rewriting the cache files.
+Claude files are parsed from the cached offset while they only grew; a shrunk
+file is re-parsed from byte 0, and an unchanged tree skips rewriting its cache.
 
 ## `AI_PACE_RS_*` seams
 

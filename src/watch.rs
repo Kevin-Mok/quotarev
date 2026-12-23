@@ -86,7 +86,11 @@ pub fn watch_dashboard(
         let _ = out.write_all(ALT_SCREEN_OFF.as_bytes());
         let _ = out.flush();
     }
-    130
+    if interrupted() {
+        130
+    } else {
+        0
+    }
 }
 
 fn interrupted() -> bool {

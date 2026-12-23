@@ -563,6 +563,29 @@ pub fn free_flash_guard(
     read_only: bool,
     db_path: Option<&Path>,
 ) -> FreeFlash {
+    free_flash_guard_inner(now, cache_path, fetcher, read_only, db_path, None)
+}
+
+/// Same guard, but the 24 h free-quota track is reduced from already-cached
+/// rows instead of scanning the session database.
+pub fn free_flash_guard_from_rows(
+    now: f64,
+    cache_path: Option<&Path>,
+    fetcher: Option<CatalogFetcher<'_>>,
+    read_only: bool,
+    rows: &[UsageRow],
+) -> FreeFlash {
+    free_flash_guard_inner(now, cache_path, fetcher, read_only, None, Some(rows))
+}
+
+fn free_flash_guard_inner(
+    now: f64,
+    cache_path: Option<&Path>,
+    fetcher: Option<CatalogFetcher<'_>>,
+    read_only: bool,
+    db_path: Option<&Path>,
+    rows: Option<&[UsageRow]>,
+) -> FreeFlash {
     let cache_path = cache_path
         .map(PathBuf::from)
         .unwrap_or_else(|| Paths::from_env().state_dir.join("free-flash.json"));
@@ -654,7 +677,10 @@ pub fn free_flash_guard(
     };
 
     if status.enabled {
-        let quota = detect_free_quota(now, db_path);
+        let quota = match rows {
+            Some(rows) => detect_free_quota_from_rows(now, rows),
+            None => detect_free_quota(now, db_path),
+        };
         if quota.exhausted {
             status.enabled = false;
             status.catalog_source = Some(status.source.clone());

@@ -49,6 +49,12 @@ pub struct FileEntry {
 pub struct Cache {
     pub schema: u32,
     pub files: BTreeMap<String, FileEntry>,
+    /// Directory mtimes from the last walk, so an unchanged tree skips `read_dir`.
+    #[serde(default)]
+    pub dirs: BTreeMap<String, u64>,
+    /// JSONL paths in Python `os.walk` order from the last walk.
+    #[serde(default)]
+    pub order: Vec<String>,
 }
 
 impl Cache {
@@ -56,6 +62,8 @@ impl Cache {
         Self {
             schema: CACHE_SCHEMA,
             files: BTreeMap::new(),
+            dirs: BTreeMap::new(),
+            order: Vec::new(),
         }
     }
 }
@@ -73,18 +81,28 @@ pub fn load(paths: &Paths, now: f64) -> ClaudeUsage {
         };
     }
 
-    let files = collect_jsonl(&paths.claude_projects);
     let previous = read_cache(&paths.state_dir);
-    let (usage, cache) = load_files(&files, previous);
-    let _ = write_cache(&paths.state_dir, &cache);
+    let (files, dirs, order) = collect_jsonl(&paths.claude_projects, &previous);
+    let (usage, mut cache, dirty) = load_files(&files, &previous);
+    cache.dirs = dirs;
+    cache.order = order
+        .into_iter()
+        .filter(|path| cache.files.contains_key(path))
+        .collect();
+    let dirty = dirty || cache.dirs != previous.dirs || cache.order != previous.order;
+    if dirty {
+        let _ = write_cache(&paths.state_dir, &cache);
+    }
     usage
 }
 
 /// Parses the tree, reusing cached file entries where they still apply.
-fn load_files(files: &[PathBuf], previous: Cache) -> (ClaudeUsage, Cache) {
+/// Returns whether the cache differs from `previous` and needs rewriting.
+fn load_files(files: &[PathBuf], previous: &Cache) -> (ClaudeUsage, Cache, bool) {
     let mut seen = HashSet::new();
     let mut events: Vec<Event> = Vec::new();
     let mut next = Cache::empty();
+    let mut dirty = false;
 
     for path in files {
         let Ok(meta) = fs::metadata(path) else {
@@ -93,14 +111,17 @@ fn load_files(files: &[PathBuf], previous: Cache) -> (ClaudeUsage, Cache) {
         let size = meta.len();
         let mtime_ns = mtime_ns(&meta);
         let key = path.to_string_lossy().into_owned();
-        let entry = match previous.files.get(&key) {
-            Some(prev) if prev.size == size && prev.mtime_ns == mtime_ns => prev.clone(),
+        let prev = previous.files.get(&key);
+        let entry = match prev {
+            Some(prev) if prev.size == size && prev.mtime_ns == mtime_ns => {
+                (*prev).clone()
+            }
             Some(prev) if size > prev.size && prev.offset <= size => {
                 // Append: keep parsed events and read only the new tail.
                 let Some(tail) = parse_range(path, prev.offset) else {
                     continue;
                 };
-                let mut entry = prev.clone();
+                let mut entry = (*prev).clone();
                 entry.events.extend(tail);
                 entry.size = size;
                 entry.mtime_ns = mtime_ns;
@@ -120,12 +141,18 @@ fn load_files(files: &[PathBuf], previous: Cache) -> (ClaudeUsage, Cache) {
                 }
             }
         };
+        if prev != Some(&entry) {
+            dirty = true;
+        }
         for event in &entry.events {
             if seen.insert(event.key.clone()) {
                 events.push([event.ts, event.cost]);
             }
         }
         next.files.insert(key, entry);
+    }
+    if next.files.len() != previous.files.len() {
+        dirty = true;
     }
 
     events.sort_by(|left, right| {
@@ -145,18 +172,51 @@ fn load_files(files: &[PathBuf], previous: Cache) -> (ClaudeUsage, Cache) {
             events,
         },
         next,
+        dirty,
     )
 }
 
 /// Collects `.jsonl` files in Python `os.walk` top-down order with each
-/// directory's files and subdirectories sorted by name.
-fn collect_jsonl(root: &Path) -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    walk(root, &mut out);
-    out
+/// directory's files and subdirectories sorted by name. Reuses the cached
+/// order when every recorded directory mtime is unchanged and old enough
+/// that a same-tick child write cannot hide behind coarse timestamps.
+fn collect_jsonl(
+    root: &Path,
+    previous: &Cache,
+) -> (Vec<PathBuf>, BTreeMap<String, u64>, Vec<String>) {
+    if !previous.dirs.is_empty() && !previous.order.is_empty() {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_nanos() as u64)
+            .unwrap_or(0);
+        let fresh_enough = now.saturating_sub(2_000_000_000);
+        let unchanged = previous.dirs.iter().all(|(dir, recorded)| {
+            *recorded <= fresh_enough
+                && fs::metadata(dir)
+                    .ok()
+                    .is_some_and(|meta| mtime_ns(&meta) == *recorded)
+        });
+        if unchanged {
+            let files = previous.order.iter().map(PathBuf::from).collect();
+            return (files, previous.dirs.clone(), previous.order.clone());
+        }
+    }
+    let mut files = Vec::new();
+    let mut dirs = BTreeMap::new();
+    let mut order = Vec::new();
+    walk(root, &mut files, &mut dirs, &mut order);
+    (files, dirs, order)
 }
 
-fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+fn walk(
+    dir: &Path,
+    out: &mut Vec<PathBuf>,
+    dirs_seen: &mut BTreeMap<String, u64>,
+    order: &mut Vec<String>,
+) {
+    if let Ok(meta) = fs::metadata(dir) {
+        dirs_seen.insert(dir.to_string_lossy().into_owned(), mtime_ns(&meta));
+    }
     let Ok(read) = fs::read_dir(dir) else {
         return;
     };
@@ -181,11 +241,12 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
             .and_then(|name| name.to_str())
             .is_some_and(|name| name.ends_with(".jsonl"));
         if is_jsonl {
+            order.push(path.to_string_lossy().into_owned());
             out.push(path);
         }
     }
     for path in dirs {
-        walk(&path, out);
+        walk(&path, out, dirs_seen, order);
     }
 }
 

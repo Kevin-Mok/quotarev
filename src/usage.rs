@@ -198,24 +198,20 @@ fn tokens_from_data(data: &serde_json::Value) -> Option<Tokens> {
     })
 }
 
-/// SQLite `LIKE '%needle%'` with ASCII case folding, on the raw text.
-fn ascii_contains(haystack: &str, needle: &str) -> bool {
-    haystack
-        .as_bytes()
-        .windows(needle.len())
-        .any(|window| window.eq_ignore_ascii_case(needle.as_bytes()))
-}
-
 /// Every `LIKE` probe of the Python sources, evaluated on `data`.
+///
+/// SQLite `LIKE` is ASCII case-insensitive, so one ASCII lowercase pass lets
+/// each fixed phrase use the standard substring search instead of a byte loop.
 fn raw_flags(data: &str) -> RawFlags {
+    let lower = data.to_ascii_lowercase();
     RawFlags {
-        free_usage_limit: ascii_contains(data, "free usage limit"),
-        free_limit: ascii_contains(data, "FreeLimit"),
-        free_usage_limit_marker: ascii_contains(data, "FreeUsageLimit"),
-        kimi_k3_1_pro: ascii_contains(data, "kimi-k3.1-pro"),
-        deepseek_v4_1_flash: ascii_contains(data, "deepseek-v4.1-flash"),
-        opendesign: ascii_contains(data, "opendesign"),
-        deepseek_v4_1_flash_free: ascii_contains(data, "deepseek-v4.1-flash-free"),
+        free_usage_limit: lower.contains("free usage limit"),
+        free_limit: lower.contains("freelimit"),
+        free_usage_limit_marker: lower.contains("freeusagelimit"),
+        kimi_k3_1_pro: lower.contains("kimi-k3.1-pro"),
+        deepseek_v4_1_flash: lower.contains("deepseek-v4.1-flash"),
+        opendesign: lower.contains("opendesign"),
+        deepseek_v4_1_flash_free: lower.contains("deepseek-v4.1-flash-free"),
     }
 }
 

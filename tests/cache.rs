@@ -403,3 +403,22 @@ fn persisted_cache_rows_reproduce_the_database_direct_quota() {
         );
     }
 }
+/// A mirror that no longer matches the JSON file must not hide an external
+/// edit or corruption.
+#[test]
+fn stale_binary_mirror_falls_back_to_json() {
+    let now = now_ms();
+    let fx = fixture("mirror-stale");
+    write_db(
+        &fx.paths.opencode_db,
+        &[go_flash_row("a", now - 60_000, 100)],
+    );
+    cache::refresh_all(&fx.paths, now);
+    assert!(cache::read_cache(&fx.paths).is_some(), "fast mirror reads");
+
+    std::fs::write(cache::cache_path(&fx.paths), b"{not json").expect("overwrite json");
+    assert!(
+        cache::read_cache(&fx.paths).is_none(),
+        "changed JSON invalidates the mirror"
+    );
+}

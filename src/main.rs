@@ -229,14 +229,10 @@ fn run(args: &Args) -> u32 {
             return 1;
         }
     };
-    let free_flash = quota::free_flash_guard(
-        clock.now,
-        None,
-        None,
-        args.at.is_some(),
-        Some(&paths.opencode_db),
-    );
-    let state = direct_state(&paths, clock.now, clock.local, &payload, free_flash);
+    let file = cache::refresh_all(&paths, clock.now_ms());
+    let free_flash =
+        quota::free_flash_guard_from_rows(clock.now, None, None, args.at.is_some(), &file.rows);
+    let state = cached_state_from_file(&paths, &clock, &payload, free_flash, &file);
 
     if args.at.is_none() {
         if let Err(err) = write_state(&paths, &state, &payload) {
@@ -400,9 +396,14 @@ fn direct_state(
     })
 }
 
-/// State from the shared usage cache, for the watch frame path.
-fn cached_state(paths: &Paths, clock: &Clock, quota: &Value, free_flash: FreeFlash) -> State {
-    let file = cache::refresh_all(paths, clock.now_ms());
+/// State from a refreshed usage cache file.
+fn cached_state_from_file(
+    paths: &Paths,
+    clock: &Clock,
+    quota: &Value,
+    free_flash: FreeFlash,
+    file: &cache::CacheFile,
+) -> State {
     let label = db_label(paths);
     let mut workload = usage::workload_from_rows(clock.now, &file.rows, &label);
     workload.kimi_spend = Some(usage::kimi_all_time_from_map(&file.kimi_all_time));
@@ -742,9 +743,9 @@ fn load_quota_payload(paths: &Paths) -> Option<Value> {
 
 // ---------- watch ----------
 
-/// One refresher reading: the quota payload plus its free Flash verdict, so
-/// the frame path never touches the database or the network.
-type RefresherReading = (Value, FreeFlash);
+/// One refresher reading: quota payload, cached usage rows and free Flash
+/// verdict, so a frame never touches the database or the network.
+type RefresherReading = (Value, cache::CacheFile, FreeFlash);
 
 fn run_watch(paths: &Paths, args: &Args, clock: &Clock, interval: f64, is_tty: bool) -> u32 {
     install_sigint();
@@ -772,33 +773,52 @@ fn run_watch(paths: &Paths, args: &Args, clock: &Clock, interval: f64, is_tty: b
                 Err(_) => Value::Null,
             },
         };
+        let file = cache::refresh_all(paths, clock.now_ms());
         let free_flash =
-            quota::free_flash_guard(clock.now, None, None, true, Some(&paths.opencode_db));
+            quota::free_flash_guard_from_rows(clock.now, None, None, true, &file.rows);
         (
-            Some((payload, free_flash)),
+            Some((payload, file, free_flash)),
             None::<mpsc::Receiver<RefresherReading>>,
         )
     } else {
-        let start = load_snapshot_reading(paths, clock.now);
         let (sender, receiver) = mpsc::channel();
         let refresher_paths = paths.clone();
-        thread::spawn(move || loop {
-            if let Ok(payload) = snapshot::fetch_snapshot(&refresher_paths) {
+        thread::spawn(move || {
+            let mut payload: Option<Value> = None;
+            let mut last_fetch: Option<Instant> = None;
+            let tick = interval.max(0.2);
+            loop {
                 let now = now_seconds();
-                let free_flash = quota::free_flash_guard(
-                    now,
-                    None,
-                    None,
-                    false,
-                    Some(&refresher_paths.opencode_db),
-                );
-                if sender.send((payload, free_flash)).is_err() {
-                    return;
+                let fetch_due = last_fetch.is_none_or(|at| at.elapsed() >= Duration::from_secs(30));
+                if fetch_due {
+                    payload = match snapshot::fetch_snapshot(&refresher_paths) {
+                        Ok(payload) => Some(payload),
+                        Err(_) => match snapshot::load_snapshot(&refresher_paths, now) {
+                            snapshot::Snapshot::Fresh(payload)
+                            | snapshot::Snapshot::Stale(payload, _) => Some(payload),
+                            snapshot::Snapshot::Missing => payload.take(),
+                        },
+                    };
+                    last_fetch = Some(Instant::now());
                 }
+                if let Some(current) = payload.clone() {
+                    let now_ms = (now * 1000.0) as i64;
+                    let file = cache::refresh_all(&refresher_paths, now_ms);
+                    let free_flash = quota::free_flash_guard_from_rows(
+                        now,
+                        None,
+                        None,
+                        false,
+                        &file.rows,
+                    );
+                    if sender.send((current, file, free_flash)).is_err() {
+                        return;
+                    }
+                }
+                thread::sleep(Duration::from_secs_f64(tick));
             }
-            thread::sleep(Duration::from_secs(30));
         });
-        (start, Some(receiver))
+        (None, Some(receiver))
     };
 
     let mut latest = latest;
@@ -810,18 +830,18 @@ fn run_watch(paths: &Paths, args: &Args, clock: &Clock, interval: f64, is_tty: b
                 latest = Some(next);
             }
         }
-        let Some((payload, free_flash)) = latest.clone() else {
-            return Err("quota unavailable".to_string());
+        let Some((payload, file, free_flash)) = latest.as_ref() else {
+            return Ok("\u{23f3} Loading\u{2026}".to_string());
         };
         let frame_clock = match (fixed_now, fixed_local) {
             (Some(now), Some(local)) => Clock { now, local },
             _ => Clock::live(),
         };
-        let state = cached_state(paths, &frame_clock, &payload, free_flash);
+        let state = cached_state_from_file(paths, &frame_clock, payload, free_flash.clone(), file);
         // Python's live `watch_frame` persists the frame's state and re-applies
         // the routing context; the `--at` frame only renders.
         if fixed_now.is_none() {
-            write_state(paths, &state, &payload).map_err(|err| err.to_string())?;
+            write_state(paths, &state, payload).map_err(|err| err.to_string())?;
             apply::apply_context_file(paths, &state).map_err(|err| err.to_string())?;
         }
         Ok(if mobile {
@@ -841,17 +861,6 @@ fn run_watch(paths: &Paths, args: &Args, clock: &Clock, interval: f64, is_tty: b
         is_tty,
         alt_screen,
     )
-}
-
-/// First reading for a live watch: snapshot or one synchronous fetch.
-fn load_snapshot_reading(paths: &Paths, now: f64) -> Option<RefresherReading> {
-    let payload = match snapshot::load_snapshot(paths, now) {
-        snapshot::Snapshot::Fresh(payload) => payload,
-        snapshot::Snapshot::Stale(payload, _) => payload,
-        snapshot::Snapshot::Missing => snapshot::fetch_snapshot(paths).ok()?,
-    };
-    let free_flash = quota::free_flash_guard(now, None, None, false, Some(&paths.opencode_db));
-    Some((payload, free_flash))
 }
 
 /// Sleep in short slices so a Ctrl-C lands within a frame, not after a tick.
