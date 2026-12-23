@@ -1206,8 +1206,10 @@ None of these touch `src/main.rs`, `tests/golden_cli.rs`, `src/watch.rs`,
       `usage-opencode`, `usage-claude`, `quota`, `render-table`,
       `render-mobile`, `apply`, `revert-history` (after `backup` too).
 - [ ] Wave 4: `build`.
-- [ ] Wave 5: `wire`; `bench` done-check; run `refresh-config` so the two
-      `executable_` scripts install.
+- [ ] Wave 5: `wire`; `bench` done-check. The two scripts stay repo-local
+      under `scripts/` (`.chezmoiignore` ignores `scripts/*` and
+      `refresh-config` excludes `scripts`), so invoke them from the repo root;
+      `refresh-config` is not needed for them.
 - [ ] Record benchmark evidence and the final sha256 comparison under
       Verification evidence.
 
@@ -1267,6 +1269,13 @@ Manual:
 
 Baseline recorded 2026-12-22 after wave 1, on `main`. sha256 prefixes of the
 Python sources and their tests, which this work must not change: 52e34ab5ee9e executable_ai-pace; b108016c2110 ai_pace_benchmark.py; eb5adfcb3f48 ai_pace_history.py; f067b0326120 test_ai_pace_agy.py; 096de9b8d13e test_ai_pace_clock_daily.py; cde2b0cad2da test_ai_pace_lanes.py; 3f5102a79692 test_ai_pace_mobile.py; 73683be8b05d test_ai_pace_start_clock.py; 
+
+Baseline drifted during the port: sibling commits `66702ec4`, `8af10474` and
+`d524dac1` edited `dot_local/bin/executable_ai-pace` (now
+`774b33f55844...`) and added `tests/test_ai_pace_color_scale.py`, refreshing
+the golden fixtures each time. `gen.py --check` and `gen_write.py --check`
+pass against current `main`, so the live Python plus fixtures are the pin;
+the baseline sha above is historical.
 
 Python pytest on the dirty tree before this work: 2 failed, 143 passed (named
 under Current context). Another session keeps editing ai-pace, so
