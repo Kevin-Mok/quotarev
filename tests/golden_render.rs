@@ -44,9 +44,10 @@ fn golden_states() -> BTreeMap<String, State> {
 
 /// True when a module source is still the owner card's one-line stub.
 fn module_is_stub(name: &str) -> bool {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("src")
-        .join(name);
+    let src = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
+    let file = src.join(name);
+    let dir = src.join(name.trim_end_matches(".rs")).join("mod.rs");
+    let path = if file.exists() { file } else { dir };
     let text = std::fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
     let code: Vec<&str> = text
