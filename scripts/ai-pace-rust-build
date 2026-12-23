@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Build ai-pace-rs in release mode and install it to ~/.local/bin.
+# Build ai-pace-rust in release mode and install it to ~/.local/bin.
 #
 # Idempotent: Cargo rebuilds only what changed, and the installed copy is
 # replaced in place. The Python ai-pace stays the production binary.
 #
-# usage: ai-pace-rs-build [--plain]
+# usage: ai-pace-rust-build [--plain]
 set -u -o pipefail
 
 plain=0
@@ -12,10 +12,10 @@ plain=0
 case "${1:-}" in
   -h|--help)
     cat <<'EOF'
-usage: ai-pace-rs-build [--plain]
+usage: ai-pace-rust-build [--plain]
 
-Build the ai-pace-rs crate in release mode, then install the binary to
-~/.local/bin/ai-pace-rs.
+Build the ai-pace-rust crate in release mode, then install the binary to
+~/.local/bin/ai-pace-rust.
 EOF
     exit 0
     ;;
@@ -29,14 +29,14 @@ esac
 
 # Find the repository root from either scripts/ or the installed ~/scripts copy.
 find_repo() {
-  local dir="${AI_PACE_RS_LC:-}"
-  if [ -n "${dir}" ] && [ -f "${dir}/ai-pace-rs/Cargo.toml" ]; then
+  local dir="${AI_PACE_RUST_LC:-}"
+  if [ -n "${dir}" ] && [ -f "${dir}/ai-pace-rust/Cargo.toml" ]; then
     printf '%s\n' "${dir}"
     return 0
   fi
   dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
   while [ "${dir}" != "/" ]; do
-    if [ -f "${dir}/ai-pace-rs/Cargo.toml" ]; then
+    if [ -f "${dir}/ai-pace-rust/Cargo.toml" ]; then
       printf '%s\n' "${dir}"
       return 0
     fi
@@ -46,23 +46,23 @@ find_repo() {
 }
 
 repo=$(find_repo) || {
-  printf '❌ error: cannot find ai-pace-rs/Cargo.toml; run this from the linux-config repository\n' >&2
+  printf '❌ error: cannot find ai-pace-rust/Cargo.toml; run this from the linux-config repository\n' >&2
   exit 1
 }
-dest="${HOME:?HOME must be set}/.local/bin/ai-pace-rs"
+dest="${HOME:?HOME must be set}/.local/bin/ai-pace-rust"
 
 if [ "${plain}" -eq 1 ]; then
-  printf '[build] ai-pace-rs release build started\n'
+  printf '[build] ai-pace-rust release build started\n'
 else
-  printf '🔨 building ai-pace-rs (release) — Cargo prints progress, then the binary installs to ~/.local/bin\n'
+  printf '🔨 building ai-pace-rust (release) — Cargo prints progress, then the binary installs to ~/.local/bin\n'
 fi
 
-if ! cargo build --release --manifest-path "${repo}/ai-pace-rs/Cargo.toml"; then
+if ! cargo build --release --manifest-path "${repo}/ai-pace-rust/Cargo.toml"; then
   printf '❌ error: cargo build failed; nothing was installed\n' >&2
   exit 1
 fi
 
-built="${repo}/ai-pace-rs/target/release/ai-pace-rs"
+built="${repo}/ai-pace-rust/target/release/ai-pace-rust"
 if [ ! -x "${built}" ]; then
   printf '❌ error: %s is missing after the build\n' "${built}" >&2
   exit 1
@@ -75,8 +75,8 @@ fi
 
 if [ "${plain}" -eq 1 ]; then
   printf 'ok installed %s\n' "${dest}"
-  printf 'next: ai-pace-rs-bench --runs 10\n'
+  printf 'next: ai-pace-rust-bench --runs 10\n'
 else
   printf '✅ installed %s\n' "${dest}"
-  printf '👉 next: ai-pace-rs-bench --runs 10\n'
+  printf '👉 next: ai-pace-rust-bench --runs 10\n'
 fi

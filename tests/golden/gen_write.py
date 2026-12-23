@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""gen_write.py: record the write-path golden cases for ai-pace-rs.
+"""gen_write.py: record the write-path golden cases for ai-pace-rust.
 
 Self-contained: it loads `dot_local/bin/executable_ai-pace` with
 `importlib.machinery.SourceFileLoader` (the hyphenated filename cannot be
@@ -112,7 +112,7 @@ QUOTA_PAYLOAD = {
     ]
 }
 
-FAKE_QUOTA = "#!/bin/sh\n# recorded by ai-pace-rs/tests/golden/gen_write.py\n/bin/cat <<'JSON'\n%s\nJSON\n" % json.dumps(
+FAKE_QUOTA = "#!/bin/sh\n# recorded by ai-pace-rust/tests/golden/gen_write.py\n/bin/cat <<'JSON'\n%s\nJSON\n" % json.dumps(
     QUOTA_PAYLOAD, indent=2, sort_keys=True)
 
 CODEX_CONFIG = 'model = "opendesign/deepseek-v4.1-flash-eco"\n'

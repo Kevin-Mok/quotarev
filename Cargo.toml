@@ -1,15 +1,15 @@
 [package]
-name = "ai-pace-rs"
+name = "ai-pace-rust"
 version = "0.1.0"
 edition = "2021"
 publish = false
 
 [lib]
-name = "ai_pace_rs"
+name = "ai_pace_rust"
 path = "src/lib.rs"
 
 [[bin]]
-name = "ai-pace-rs"
+name = "ai-pace-rust"
 path = "src/main.rs"
 
 [profile.release]

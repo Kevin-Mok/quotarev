@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Benchmark ai-pace-rs against the production Python ai-pace and gate on the
-# acceptance budgets in plans/ai-pace-rs.md.
+# Benchmark ai-pace-rust against the production Python ai-pace and gate on the
+# acceptance budgets in plans/ai-pace-rust.md.
 #
 # Both Python commands write live Python state exactly as the running 5-second
 # dashboards do; they are not read-only. The Rust binary only writes under
-# ~/.cache/ai-pace-rs.
+# ~/.cache/ai-pace-rust.
 #
-# usage: ai-pace-rs-bench [--runs N] [--json] [--plain]
+# usage: ai-pace-rust-bench [--runs N] [--json] [--plain]
 set -u -o pipefail
 
 RUNS=10
@@ -16,9 +16,9 @@ plain=0
 
 usage() {
   cat <<'EOF'
-usage: ai-pace-rs-bench [--runs N] [--json] [--plain]
+usage: ai-pace-rust-bench [--runs N] [--json] [--plain]
 
-Time ai-pace-rs against ai-pace and assert the plan budgets.
+Time ai-pace-rust against ai-pace and assert the plan budgets.
 
   --runs N   hyperfine runs after 1 warmup (default 10)
   --json     machine-readable result on stdout; progress stays on stderr
@@ -74,15 +74,15 @@ err() {
 
 find_repo() {
   local dir
-  for dir in "${AI_PACE_RS_LC:-}" "${HOME:?HOME must be set}/linux-config"; do
-    if [ -n "${dir}" ] && [ -f "${dir}/ai-pace-rs/Cargo.toml" ]; then
+  for dir in "${AI_PACE_RUST_LC:-}" "${HOME:?HOME must be set}/linux-config"; do
+    if [ -n "${dir}" ] && [ -f "${dir}/ai-pace-rust/Cargo.toml" ]; then
       printf '%s\n' "${dir}"
       return 0
     fi
   done
   dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
   while [ "${dir}" != "/" ]; do
-    if [ -f "${dir}/ai-pace-rs/Cargo.toml" ]; then
+    if [ -f "${dir}/ai-pace-rust/Cargo.toml" ]; then
       printf '%s\n' "${dir}"
       return 0
     fi
@@ -101,28 +101,28 @@ if [ "${#missing[@]}" -gt 0 ]; then
 fi
 
 PY_BIN=$(command -v ai-pace || true)
-RS_BIN=$(command -v ai-pace-rs || true)
+RS_BIN=$(command -v ai-pace-rust || true)
 if [ -z "${PY_BIN}" ]; then
   err "❌ error: ai-pace is not on PATH; install it or add ~/.local/bin"
   exit 1
 fi
 if [ -z "${RS_BIN}" ]; then
-  err "❌ error: ai-pace-rs is not on PATH; run scripts/executable_ai-pace-rs-build first"
+  err "❌ error: ai-pace-rust is not on PATH; run scripts/executable_ai-pace-rust-build first"
   exit 1
 fi
 
 repo=$(find_repo) || {
-  err "❌ error: cannot find ai-pace-rs/Cargo.toml; run this from the linux-config repository"
+  err "❌ error: cannot find ai-pace-rust/Cargo.toml; run this from the linux-config repository"
   exit 1
 }
-STATE_DIR="${AI_PACE_RS_STATE_DIR:-${HOME:?HOME must be set}/.cache/ai-pace-rs}"
+STATE_DIR="${AI_PACE_RUST_STATE_DIR:-${HOME:?HOME must be set}/.cache/ai-pace-rust}"
 SNAPSHOT="${STATE_DIR}/quota-snapshot.json"
 USAGE_CACHE="${STATE_DIR}/usage-cache.json"
 
 load=$(cut -d' ' -f1 /proc/loadavg)
 cores=$(nproc)
 
-tmp=$(mktemp -d "${TMPDIR:-/tmp}/ai-pace-rs-bench.XXXXXX")
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/ai-pace-rust-bench.XXXXXX")
 trap 'rm -rf "${tmp}"' EXIT
 results="${tmp}/results.tsv"
 : > "${results}"
@@ -170,7 +170,7 @@ measure_pair() { # id check budget py-command rs-command [setup]
   local args=(--style none --warmup 1 --runs "${RUNS}" --ignore-failure
               --export-json "${tmp}/${id}.json"
               -n "ai-pace ${check}" "${pycmd}"
-              -n "ai-pace-rs ${check}" "${rscmd}")
+              -n "ai-pace-rust ${check}" "${rscmd}")
   [ -n "${setup}" ] && args+=(--setup "${setup}")
   say "⏳ ${id} ${check} · ${RUNS} ${run_word} after 1 warmup"
   if ! heartbeat "${id}" hyperfine "${args[@]}" >/dev/null 2>"${tmp}/${id}.err"; then
@@ -180,7 +180,7 @@ measure_pair() { # id check budget py-command rs-command [setup]
   rs=$(ms_of "${tmp}/${id}.json" 1)
   py=$(ms_of "${tmp}/${id}.json" 0)
   if [ -z "${rs}" ]; then
-    note="no ai-pace-rs timing captured (non-zero exit or hyperfine error)"
+    note="no ai-pace-rust timing captured (non-zero exit or hyperfine error)"
   fi
   add_row "${id}" "${check}" "${rs}" "${py}" "${budget}" "" "" "${note}"
 }
@@ -193,13 +193,13 @@ if [ "${JSON}" -eq 1 ]; then
   fi
 else
   if [ "${plain}" -eq 1 ]; then
-    printf 'ai-pace-rs bench · %s %s after 1 warmup · load %s on %s cores\n' \
+    printf 'ai-pace-rust bench · %s %s after 1 warmup · load %s on %s cores\n' \
       "${RUNS}" "${run_word}" "${load}" "${cores}"
     if python3 -c "import sys; sys.exit(0 if float('${load}') > 6 else 1)"; then
       printf 'warning: load above 6: timings are upper bounds; the budgets are still asserted\n'
     fi
   else
-    printf '🏁 ai-pace-rs bench · %s %s after 1 warmup · load %s on %s cores\n' \
+    printf '🏁 ai-pace-rust bench · %s %s after 1 warmup · load %s on %s cores\n' \
       "${RUNS}" "${run_word}" "${load}" "${cores}"
     if python3 -c "import sys; sys.exit(0 if float('${load}') > 6 else 1)"; then
       printf '⚠️ load above 6: timings are upper bounds; the budgets are still asserted\n'
@@ -213,9 +213,9 @@ else
 fi
 
 # Warm the Rust caches once; A1 then measures the warm path.
-say "⏳ warming ai-pace-rs caches"
+say "⏳ warming ai-pace-rust caches"
 if ! "${RS_BIN}" --json >/dev/null 2>"${tmp}/warm.err"; then
-  say "⚠️ ai-pace-rs --json exited non-zero: $(tail -n 1 "${tmp}/warm.err")"
+  say "⚠️ ai-pace-rust --json exited non-zero: $(tail -n 1 "${tmp}/warm.err")"
   say "⚠️ until card wire lands, the Rust timings below cannot pass"
 fi
 
@@ -343,7 +343,7 @@ add_row A4F "--watch 1 --debug frames" "" "" ">= 3" "${watch_verdict}" "${watch_
 say "⏳ A5 cargo test --release · Cargo progress follows"
 test_verdict=pass
 test_note=""
-if ! cargo test --release --manifest-path "${repo}/ai-pace-rs/Cargo.toml" >"${tmp}/tests.log" 2>&1; then
+if ! cargo test --release --manifest-path "${repo}/ai-pace-rust/Cargo.toml" >"${tmp}/tests.log" 2>&1; then
   test_verdict=fail
   test_note="cargo test failed; last 20 lines below"
   tail -n 20 "${tmp}/tests.log" >&2
@@ -428,7 +428,7 @@ if as_json:
     print(json.dumps(payload, indent=2, sort_keys=True))
     raise SystemExit(0 if not failed else 1)
 
-table = [("ID", "Check", "ai-pace-rs", "ai-pace", "Budget", "Result")]
+table = [("ID", "Check", "ai-pace-rust", "ai-pace", "Budget", "Result")]
 for row, verdict in zip(rows, verdicts):
     if plain:
         result = {"pass": "pass", "fail": "fail", "info": "info",
@@ -460,7 +460,7 @@ for row, verdict in zip(rows, verdicts):
         prefix = "info" if plain else "ℹ️"
         print("%s %s %s: %s" % (prefix, row[0], row[1], note))
 info = [
-    "A1/A2/A4 budgets come from plans/ai-pace-rs.md; the Python column is informational.",
+    "A1/A2/A4 budgets come from plans/ai-pace-rust.md; the Python column is informational.",
     "A4 is a warm --once --plain --wide proxy for a watch frame; it includes process startup.",
     "A4F counts --watch 1 --debug frames under script: three frames in 3 s prove the frame path does not block a 1 s tick.",
 ]

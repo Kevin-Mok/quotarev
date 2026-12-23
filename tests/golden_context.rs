@@ -5,8 +5,8 @@
 
 mod common;
 
-use ai_pace_rs::context::{abbrev_ds, context_block, for_harness};
-use ai_pace_rs::types::State;
+use ai_pace_rust::context::{abbrev_ds, context_block, for_harness};
+use ai_pace_rust::types::State;
 use common::golden_lines;
 use serde_json::Value;
 

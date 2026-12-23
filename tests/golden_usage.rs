@@ -10,7 +10,7 @@
 
 mod common;
 
-use ai_pace_rs::usage;
+use ai_pace_rust::usage;
 use common::{assert_json_eq, golden_dir, golden_lines};
 use serde_json::Value;
 use std::path::PathBuf;

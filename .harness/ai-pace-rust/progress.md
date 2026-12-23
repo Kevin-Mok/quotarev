@@ -1,13 +1,13 @@
-# ai-pace-rs progress
+# ai-pace-rust progress
 
 Status: completed 2026-12-23.
-Authoritative plan: `plans/ai-pace-rs.md`.
+Authoritative plan: `plans/ai-pace-rust.md`.
 Final plan/docs commit is the one containing this update; code commits are
-`c8e054a2` (DeepSeek limit fix + postmortem) and `0007cd00` (ai-pace-rs hot path).
+`c8e054a2` (DeepSeek limit fix + postmortem) and `0007cd00` (ai-pace-rust hot path).
 
 ## Goal
 
-Port Python `ai-pace` to a side-by-side Rust binary `ai-pace-rs` (read path and
+Port Python `ai-pace` to a side-by-side Rust binary `ai-pace-rust` (read path and
 write flags), benchmark it against Python, and land it without modifying Python
 `dot_local/bin/executable_ai-pace`.
 
@@ -30,10 +30,10 @@ write flags), benchmark it against Python, and land it without modifying Python
 
 ## Verification
 
-- `scripts/executable_ai-pace-rs-bench --runs 10 --plain`: exit 0, all budgets
+- `scripts/executable_ai-pace-rust-bench --runs 10 --plain`: exit 0, all budgets
   met (A1 43.5 ms, A2 44.2 ms, A4 44.8 ms, A3 1.0 ms / 5 frames / snapshot,
   A4F 3 frames, A5 green), load 2.68 on 12 cores.
-- `cargo test --release --manifest-path ai-pace-rs/Cargo.toml`: exit 0.
+- `cargo test --release --manifest-path ai-pace-rust/Cargo.toml`: exit 0.
 - `gen.py --check` and `gen_write.py --check`: exit 0.
 - `pytest tests/test_ai_pace_lanes.py tests/test_ai_pace_mobile.py -q`: 123
   passed, 8 subtests passed.
@@ -43,4 +43,4 @@ write flags), benchmark it against Python, and land it without modifying Python
 ## Remaining work
 
 None for this plan. Follow-up switch-over of production callers to
-`ai-pace-rs` remains a separate plan.
+`ai-pace-rust` remains a separate plan.

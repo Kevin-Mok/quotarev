@@ -1,11 +1,11 @@
-# Golden fixtures for ai-pace-rs
+# Golden fixtures for ai-pace-rust
 
 `gen.py` builds every read-path golden file from the Python spec (`dot_local/bin/executable_ai-pace`,
 `ai_pace_benchmark.py`, `ai_pace_history.py`) and the lane test helpers in `tests/test_ai_pace_lanes.py`.
 
 ```sh
-python3 ai-pace-rs/tests/golden/gen.py --write   # regenerate after an intended Python change
-python3 ai-pace-rs/tests/golden/gen.py --check   # default: verify the committed files
+python3 ai-pace-rust/tests/golden/gen.py --write   # regenerate after an intended Python change
+python3 ai-pace-rust/tests/golden/gen.py --check   # default: verify the committed files
 ```
 
 `--check` regenerates in memory and compares:

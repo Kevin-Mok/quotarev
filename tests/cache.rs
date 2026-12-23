@@ -10,11 +10,11 @@
 
 mod common;
 
-use ai_pace_rs::cache;
-use ai_pace_rs::paths::Paths;
-use ai_pace_rs::quota;
-use ai_pace_rs::types::UsageRow;
-use ai_pace_rs::usage::{self, RowPred};
+use ai_pace_rust::cache;
+use ai_pace_rust::paths::Paths;
+use ai_pace_rust::quota;
+use ai_pace_rust::types::UsageRow;
+use ai_pace_rust::usage::{self, RowPred};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -30,7 +30,7 @@ struct Fixture {
 fn fixture(tag: &str) -> Fixture {
     let counter = COUNTER.fetch_add(1, Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!(
-        "ai-pace-rs-cache-{tag}-{}-{counter}",
+        "ai-pace-rust-cache-{tag}-{}-{counter}",
         std::process::id()
     ));
     std::fs::create_dir_all(&dir).expect("create temp dir");

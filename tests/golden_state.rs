@@ -8,9 +8,9 @@
 
 mod common;
 
-use ai_pace_rs::build::{build, BuildInputs};
-use ai_pace_rs::pace::TORONTO;
-use ai_pace_rs::types::UsageData;
+use ai_pace_rust::build::{build, BuildInputs};
+use ai_pace_rust::pace::TORONTO;
+use ai_pace_rust::types::UsageData;
 use chrono::{DateTime, TimeZone};
 use serde_json::Value;
 

@@ -1,4 +1,4 @@
-//! Shared golden-file parity helpers for the `ai-pace-rs` integration tests.
+//! Shared golden-file parity helpers for the `ai-pace-rust` integration tests.
 //!
 //! Every golden test compares JSON through [`assert_json_eq`], so one
 //! difference is reported the same way everywhere: as the RFC 6901 JSON
@@ -93,13 +93,13 @@ pub fn strip_volatile(value: Value) -> Value {
     }
 }
 
-/// Creates and returns a fresh directory `ai-pace-rs-<tag>-<pid>-<counter>`
+/// Creates and returns a fresh directory `ai-pace-rust-<tag>-<pid>-<counter>`
 /// under `std::env::temp_dir()`.
 pub fn temp_home(tag: &str) -> PathBuf {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let counter = COUNTER.fetch_add(1, Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!(
-        "ai-pace-rs-{tag}-{}-{counter}",
+        "ai-pace-rust-{tag}-{}-{counter}",
         std::process::id()
     ));
     std::fs::create_dir_all(&dir)

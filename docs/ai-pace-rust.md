@@ -1,6 +1,6 @@
-# ai-pace-rs
+# ai-pace-rust
 
-`ai-pace-rs` is a side-by-side Rust port of the `ai-pace` quota dashboard and
+`ai-pace-rust` is a side-by-side Rust port of the `ai-pace` quota dashboard and
 machine interfaces. It renders the same table, JSON and harness prompts, but a
 frame reads pre-parsed caches instead of the network and 455 MB of history, so
 a repaint costs milliseconds rather than seconds. Python `ai-pace` stays the
@@ -12,12 +12,12 @@ name, its own state directory and its own environment seams.
 Run from the repository root:
 
 ```sh
-scripts/executable_ai-pace-rs-build
+scripts/executable_ai-pace-rust-build
 ```
 
-The script runs `cargo build --release --manifest-path ai-pace-rs/Cargo.toml`,
+The script runs `cargo build --release --manifest-path ai-pace-rust/Cargo.toml`,
 then installs the result with `install -m 0755
-ai-pace-rs/target/release/ai-pace-rs ~/.local/bin/ai-pace-rs`. Rebuilding is
+ai-pace-rust/target/release/ai-pace-rust ~/.local/bin/ai-pace-rust`. Rebuilding is
 incremental, the installed copy is replaced in place, and the Python `ai-pace`
 binary is untouched. Exit 0 means the binary is installed; exit 1 means a build
 or install error.
@@ -25,17 +25,17 @@ or install error.
 The crate also builds and tests directly:
 
 ```sh
-cargo test --release --manifest-path ai-pace-rs/Cargo.toml
+cargo test --release --manifest-path ai-pace-rust/Cargo.toml
 ```
 
 That suite is the parity gate: golden CLI, render, state and cache cases must
 match the recorded Python output. Tests route their state through the
-`AI_PACE_RS_*` seams and never read the live caches.
+`AI_PACE_RUST_*` seams and never read the live caches.
 
 Help lists the full flag surface:
 
 ```sh
-ai-pace-rs --help
+ai-pace-rust --help
 ```
 
 Flags in the help text: `--quiet`, `--sync-if-due`, `--json`, `--context`,
@@ -49,22 +49,22 @@ argparse prefix abbreviations such as `--js` are rejected.
 ## Benchmark and budgets
 
 ```sh
-scripts/executable_ai-pace-rs-bench            # 10 runs after 1 warmup
-scripts/executable_ai-pace-rs-bench --runs 3   # quicker pass
-scripts/executable_ai-pace-rs-bench --json     # machine result on stdout
-scripts/executable_ai-pace-rs-bench --plain    # ASCII output
+scripts/executable_ai-pace-rust-bench            # 10 runs after 1 warmup
+scripts/executable_ai-pace-rust-bench --runs 3   # quicker pass
+scripts/executable_ai-pace-rust-bench --json     # machine result on stdout
+scripts/executable_ai-pace-rust-bench --plain    # ASCII output
 ```
 
 The script prints the load average first, warns when it exceeds 6, and still
 asserts the budgets. Both Python commands it runs write live Python state,
 exactly like the running 5-second dashboards; they are not read-only. The Rust
-side writes only under `~/.cache/ai-pace-rs`. Exit 0 means every budget passed,
+side writes only under `~/.cache/ai-pace-rust`. Exit 0 means every budget passed,
 1 means one failed, 2 means a usage error.
 
 | ID | Check | Budget |
 | --- | --- | --- |
-| A1 | `ai-pace-rs --json`, warm cache | p50 <= 60 ms |
-| A2 | `ai-pace-rs --json` after removing `usage-cache.json` | p50 <= 600 ms |
+| A1 | `ai-pace-rust --json`, warm cache | p50 <= 60 ms |
+| A2 | `ai-pace-rust --json` after removing `usage-cache.json` | p50 <= 600 ms |
 | A3 | `--watch` cold start with no snapshot: first frame, then quota | <= 100 ms; >= 4 frames in 5 s; snapshot written |
 | A4 | warm `--once --plain --wide` frame proxy | p50 <= 50 ms |
 | A4F | `--watch 1 --debug` frame counter for 3 s under `script` | >= 3 frames |
@@ -72,11 +72,11 @@ side writes only under `~/.cache/ai-pace-rs`. Exit 0 means every budget passed,
 | P1 | `--context` | informational |
 
 A1, A2, A4 and P1 run hyperfine with one warmup and `--runs N` timed runs, and
-report the median. A2 uses `--setup 'rm -rf ~/.cache/ai-pace-rs/usage-cache.json'`
+report the median. A2 uses `--setup 'rm -rf ~/.cache/ai-pace-rust/usage-cache.json'`
 so each timed run parses the usage rows from scratch. A3 starts the binary in a
 real pty with the snapshot and usage cache removed and waits for the first
 painted frame, a sustained frame count, and the refresher's snapshot. A4F runs
-`ai-pace-rs --watch 1 --debug` for three seconds and counts frame paints; it
+`ai-pace-rust --watch 1 --debug` for three seconds and counts frame paints; it
 proves the frame path does not block a 1-second tick, while A4 covers the
 50 ms warm-frame budget with an external process proxy. `--json` output carries
 the load, core count, binary paths, per-check timings, frame counters, verdicts
@@ -84,7 +84,7 @@ and notes, plus an `ok` flag.
 
 The benchmark is destructive only to the Rust cache: it removes
 `quota-snapshot.json` for A3 and `usage-cache.json` for A2 before those checks.
-Do not run it in the middle of another `ai-pace-rs` watch if you need that
+Do not run it in the middle of another `ai-pace-rust` watch if you need that
 warm state; it will be rebuilt.
 
 ## How a frame is built
@@ -122,14 +122,14 @@ One-shot modes (`--json`, `--context`, `--for`, `--model`, `--command`,
 `--quiet`, `--once`, `--details`, `--wide`, `--mobile`, `--plain`, `--debug`,
 `--model-bench`, `--history`, `--revert`, `--export-history`, `--sync-if-due`,
 `--route-opencode`, `--apply`) share `resolve_payload`: a snapshot younger than
-60 s is served as is, otherwise the binary prints `⏳ ai-pace-rs: fetching
+60 s is served as is, otherwise the binary prints `⏳ ai-pace-rust: fetching
 quota…` to stderr and fetches once. Their state comes from the shared usage
 cache and the same row-based free-Flash verdict as watch frames, matching
 Python's output; `--at` never writes live state.
 
 ## Cache layout
 
-All Rust state lives under `~/.cache/ai-pace-rs`, never Python's
+All Rust state lives under `~/.cache/ai-pace-rust`, never Python's
 `~/.cache/ai-pace`:
 
 | Path | Contents |
@@ -144,7 +144,7 @@ All Rust state lives under `~/.cache/ai-pace-rs`, never Python's
 | `history.jsonl` | append-only applied-change log |
 
 Quota reads come from `quota-axi --json --max-age 30s`; the snapshot is fresh
-for 60 s, and `AI_PACE_RS_QUOTA_FILE` replaces both the subprocess and the cache
+for 60 s, and `AI_PACE_RUST_QUOTA_FILE` replaces both the subprocess and the cache
 with one payload file. Usage is a delta parse: each tick reads rows newer than
 `watermark_ms` minus 15 minutes, every 15 s a reconcile pass catches rows whose
 `time_updated` rose, rows past 32 days are dropped, and the all-time Kimi map is
@@ -153,25 +153,25 @@ rebuilds from scratch; an unchanged refresh skips rewriting the cache files.
 Claude files are parsed from the cached offset while they only grew; a shrunk
 file is re-parsed from byte 0, and an unchanged tree skips rewriting its cache.
 
-## `AI_PACE_RS_*` seams
+## `AI_PACE_RUST_*` seams
 
-Every live path is an environment seam. The Rust binary reads `AI_PACE_RS_*`
+Every live path is an environment seam. The Rust binary reads `AI_PACE_RUST_*`
 first, then the Python alias when one exists, then the same default as
 `dot_local/bin/executable_ai-pace`:
 
 | Variable | Default |
 | --- | --- |
-| `AI_PACE_RS_HOME` | `$HOME` |
-| `AI_PACE_RS_LC` | `$HOME/linux-config` |
-| `AI_PACE_RS_STATE_DIR` | `$HOME/.cache/ai-pace-rs` |
-| `AI_PACE_RS_OPENCODE_DB` (alias `AI_PACE_OPENCODE_DB`) | `$HOME/.local/share/opencode/opencode.db` |
-| `AI_PACE_RS_CLAUDE_PROJECTS` (alias `AI_PACE_CLAUDE_PROJECTS`) | `$HOME/.claude/projects` |
-| `AI_PACE_RS_CODEX_CONFIG` (alias `AI_PACE_CODEX_CONFIG`) | `$HOME/.codex/config.toml` |
-| `AI_PACE_RS_OPENCODE_BIN` | first `opencode` on `PATH`, else `$HOME/.opencode/bin/opencode` |
-| `AI_PACE_RS_QUOTA_BIN` | `quota-axi` on `PATH` |
-| `AI_PACE_RS_QUOTA_FILE` | unset; when set, replaces the quota subprocess with that JSON file |
+| `AI_PACE_RUST_HOME` | `$HOME` |
+| `AI_PACE_RUST_LC` | `$HOME/linux-config` |
+| `AI_PACE_RUST_STATE_DIR` | `$HOME/.cache/ai-pace-rust` |
+| `AI_PACE_RUST_OPENCODE_DB` (alias `AI_PACE_OPENCODE_DB`) | `$HOME/.local/share/opencode/opencode.db` |
+| `AI_PACE_RUST_CLAUDE_PROJECTS` (alias `AI_PACE_CLAUDE_PROJECTS`) | `$HOME/.claude/projects` |
+| `AI_PACE_RUST_CODEX_CONFIG` (alias `AI_PACE_CODEX_CONFIG`) | `$HOME/.codex/config.toml` |
+| `AI_PACE_RUST_OPENCODE_BIN` | first `opencode` on `PATH`, else `$HOME/.opencode/bin/opencode` |
+| `AI_PACE_RUST_QUOTA_BIN` | `quota-axi` on `PATH` |
+| `AI_PACE_RUST_QUOTA_FILE` | unset; when set, replaces the quota subprocess with that JSON file |
 
-Set `AI_PACE_RS_HOME`, `AI_PACE_RS_STATE_DIR` and `AI_PACE_RS_OPENCODE_DB` to
+Set `AI_PACE_RUST_HOME`, `AI_PACE_RUST_STATE_DIR` and `AI_PACE_RUST_OPENCODE_DB` to
 temporary paths in tests and experiments. The fixture tests do this so they
 never read or write live quota, usage, Claude or harness state.
 
@@ -179,8 +179,8 @@ never read or write live quota, usage, Claude or harness state.
 
 While Python stays in production, the Rust binary must not rewrite live harness
 config. `--apply`, `--revert`, `--route-opencode` and a live `--sync-if-due`
-exit 2 with `ai-pace-rs: write flags need AI_PACE_RS_HOME until switch-over`
-when `AI_PACE_RS_HOME` is unset or empty. Setting it to a temporary home lets
+exit 2 with `ai-pace-rust: write flags need AI_PACE_RUST_HOME until switch-over`
+when `AI_PACE_RUST_HOME` is unset or empty. Setting it to a temporary home lets
 the ported write paths and their golden tests run against a sandbox instead of
 `~/.config/opencode/opencode.json`, `~/.claude/CLAUDE.md` or
 `~/.codex/config.toml`. A `--sync-if-due` combined with `--at` is a dry run and
@@ -190,7 +190,7 @@ passes the guard.
 
 - Python `ai-pace` is still the production binary. Fish aliases, i3 blocks,
   systemd units and plugins are not repointed; that is a follow-up plan after
-  the benchmark, tracked in `plans/ai-pace-rs.md`.
+  the benchmark, tracked in `plans/ai-pace-rust.md`.
 - `--export-history` calls `history::load_quota_payload`, which runs
   `quota-axi --json` with no 60 s timeout, unlike `snapshot::fetch_snapshot`.
 - `history::abbrev_ds` is a private copy of `context::abbrev_ds`.
@@ -208,17 +208,17 @@ passes the guard.
 The Rust goldens are generated from the Python sources and pinned by hash, so
 the port cannot drift silently while `ai-pace` is edited:
 
-- `ai-pace-rs/tests/golden/BASELINE.json` records the sha256 of
+- `ai-pace-rust/tests/golden/BASELINE.json` records the sha256 of
   `dot_local/bin/executable_ai-pace`, `ai_pace_benchmark.py` and
   `ai_pace_history.py`.
-- `python3 ai-pace-rs/tests/golden/gen.py --check` exits 2 when a pinned
+- `python3 ai-pace-rust/tests/golden/gen.py --check` exits 2 when a pinned
   source hash changed, 1 when a fixture differs, and 0 with `golden files
   match` otherwise.
-- `python3 ai-pace-rs/tests/golden/gen_write.py --check` does the same for the
+- `python3 ai-pace-rust/tests/golden/gen_write.py --check` does the same for the
   write-path file trees in `write_cases.jsonl`.
 - After an intended Python change, run
-  `python3 ai-pace-rs/tests/golden/gen.py --write` and
-  `python3 ai-pace-rs/tests/golden/gen_write.py --write`, review the fixture
+  `python3 ai-pace-rust/tests/golden/gen.py --write` and
+  `python3 ai-pace-rust/tests/golden/gen_write.py --write`, review the fixture
   diff, then re-run both `--check` commands and the Cargo suite.
 
 Run the checks in a clean worktree: the main checkout may carry another

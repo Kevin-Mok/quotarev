@@ -4,13 +4,13 @@
 //! The golden cases call Python `free_flash_guard(now, cache_path=<temp>,
 //! fetcher=<fixed catalog>, read_only=True, db_path=<relative fixture>)`, so
 //! this test injects the same catalog, writes only into a temp tree, points
-//! `AI_PACE_RS_*` at it and maps the relative `db_path` onto
+//! `AI_PACE_RUST_*` at it and maps the relative `db_path` onto
 //! `tests/golden/`.
 
 mod common;
 
-use ai_pace_rs::quota::{self, free_flash_guard};
-use ai_pace_rs::usage::{self, RowPred};
+use ai_pace_rust::quota::{self, free_flash_guard};
+use ai_pace_rust::usage::{self, RowPred};
 use chrono::DateTime;
 use serde_json::{json, Value};
 use std::env;
@@ -40,7 +40,7 @@ fn catalog() -> Value {
     })
 }
 
-/// One temp tree with the `AI_PACE_RS_*` seams pointed at it.
+/// One temp tree with the `AI_PACE_RUST_*` seams pointed at it.
 struct Env {
     dir: PathBuf,
     _guard: MutexGuard<'static, ()>,
@@ -50,9 +50,9 @@ impl Env {
     fn new(tag: &str) -> Self {
         let guard = ENV_LOCK.lock().unwrap_or_else(|err| err.into_inner());
         let dir = temp_home(tag);
-        env::set_var("AI_PACE_RS_HOME", &dir);
-        env::set_var("AI_PACE_RS_STATE_DIR", dir.join("state"));
-        env::set_var("AI_PACE_RS_OPENCODE_DB", dir.join("missing.db"));
+        env::set_var("AI_PACE_RUST_HOME", &dir);
+        env::set_var("AI_PACE_RUST_STATE_DIR", dir.join("state"));
+        env::set_var("AI_PACE_RUST_OPENCODE_DB", dir.join("missing.db"));
         env::remove_var("AI_PACE_FREE_FLASH");
         env::remove_var("AI_PACE_OPENCODE_DB");
         Self { dir, _guard: guard }

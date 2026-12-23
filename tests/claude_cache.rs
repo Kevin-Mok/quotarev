@@ -10,8 +10,8 @@ mod common;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use ai_pace_rs::claude::load;
-use ai_pace_rs::paths::Paths;
+use ai_pace_rust::claude::load;
+use ai_pace_rust::paths::Paths;
 use common::assert_json_eq;
 
 fn paths_for(projects: &Path, state: &Path) -> Paths {

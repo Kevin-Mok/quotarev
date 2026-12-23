@@ -2,7 +2,7 @@
 //! helpers in `dot_local/bin/executable_ai-pace` for every code point in the
 //! committed golden table.
 
-use ai_pace_rs::width::{dwidth, pad};
+use ai_pace_rust::width::{dwidth, pad};
 
 /// One byte per code point for 0..0x30000; generated from Python's `char_width`.
 const TABLE: &[u8] = include_bytes!("golden/width_table.bin");

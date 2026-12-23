@@ -17,8 +17,8 @@
 
 mod common;
 
-use ai_pace_rs::pace;
-use ai_pace_rs::types::{Event, FreeFlash, LaneWindow, State};
+use ai_pace_rust::pace;
+use ai_pace_rust::types::{Event, FreeFlash, LaneWindow, State};
 use chrono::{DateTime, Timelike};
 use chrono_tz::Tz;
 use serde_json::{json, Value};
@@ -512,7 +512,7 @@ fn recorded_python_values_match() {
     }
 
     // free_flash_limits_summary and parse_free_flash_limits.
-    let no_limits: Option<&ai_pace_rs::types::FlashLimits> = None;
+    let no_limits: Option<&ai_pace_rust::types::FlashLimits> = None;
     assert_eq!(pace::free_flash_limits_summary(no_limits), None);
     assert_eq!(
         pace::free_flash_limits_summary(Some(&pace::parse_free_flash_limits(&json!({})))),

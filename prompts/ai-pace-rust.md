@@ -1,4 +1,4 @@
-You implement exactly one card of the plan file plans/ai-pace-rs.md: card {{CARD_ID}}.
+You implement exactly one card of the plan file plans/ai-pace-rust.md: card {{CARD_ID}}.
 
 <goal>
 Make the card's done-check command exit 0 with the output the card states. Nothing else counts as done.
@@ -8,7 +8,7 @@ Make the card's done-check command exit 0 with the output the card states. Nothi
 - Create or edit only the files the card lists. Never touch dot_local/bin/*ai-pace*, tests/test_ai_pace_*.py, or another card's files.
 - Write the card's RED test first and run it. Confirm it fails for the reason the card states. Then write the minimum code that makes it pass.
 - Port Python behavior literally. These three rules are mandatory: Python round(x, n) is format!("{:.*}", n, x).parse::<f64>() in Rust; Python // and % become div_euclid and rem_euclid; every SQL LIKE is evaluated on the raw data text with ASCII case-insensitive matching, never on parsed fields.
-- Use only the dependencies already in ai-pace-rs/Cargo.toml. Do not add clap, tokio, reqwest or async code.
+- Use only the dependencies already in ai-pace-rust/Cargo.toml. Do not add clap, tokio, reqwest or async code.
 - When a command fails, read the whole error before changing anything. After three failed attempts at the same step, stop and report; do not keep editing.
 - Do not guess. If the card leaves a choice open, report it as a question in your final message instead of deciding.
 - You work inside a git worktree on your own branch. Never switch branches, never touch the main checkout, never delete a file you did not create.
@@ -32,5 +32,5 @@ Questions: only if the card left a choice open
 
 <constraints>
 - No new files beyond the card's list without reporting why.
-- No network calls in tests. Tests read fixtures under ai-pace-rs/tests/golden/ and temp directories only.
-- Tests never read the live ~/.cache/ai-pace, ~/.claude or ~/.local/share/opencode. Set AI_PACE_RS_HOME, AI_PACE_RS_STATE_DIR and AI_PACE_RS_OPENCODE_DB to temp paths in every test.
+- No network calls in tests. Tests read fixtures under ai-pace-rust/tests/golden/ and temp directories only.
+- Tests never read the live ~/.cache/ai-pace, ~/.claude or ~/.local/share/opencode. Set AI_PACE_RUST_HOME, AI_PACE_RUST_STATE_DIR and AI_PACE_RUST_OPENCODE_DB to temp paths in every test.

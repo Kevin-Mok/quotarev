@@ -2,12 +2,12 @@
 //! land exactly where Python `atomic_write`, `new_backup_batch`, `backup_file`
 //! and `log_change` put them.
 //!
-//! Every test builds `Paths` from `AI_PACE_RS_STATE_DIR` inside a fresh temp
+//! Every test builds `Paths` from `AI_PACE_RUST_STATE_DIR` inside a fresh temp
 //! home, so nothing touches `~/.cache/ai-pace`. Process env is shared, so the
 //! tests serialize on `ENV_LOCK` like `tests/paths.rs` does.
 
-use ai_pace_rs::backup::{atomic_write, backup_file, log_change_at, new_backup_batch_at};
-use ai_pace_rs::paths::Paths;
+use ai_pace_rust::backup::{atomic_write, backup_file, log_change_at, new_backup_batch_at};
+use ai_pace_rust::paths::Paths;
 use chrono::{TimeZone, Timelike, Utc};
 use std::env;
 use std::fs;
@@ -18,12 +18,12 @@ use std::sync::Mutex;
 static ENV_LOCK: Mutex<()> = Mutex::new(());
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
-const SEAMS: &[&str] = &["AI_PACE_RS_HOME", "AI_PACE_RS_STATE_DIR"];
+const SEAMS: &[&str] = &["AI_PACE_RUST_HOME", "AI_PACE_RUST_STATE_DIR"];
 
 fn temp_dir(tag: &str) -> PathBuf {
     let n = COUNTER.fetch_add(1, Ordering::SeqCst);
     let dir = env::temp_dir().join(format!(
-        "ai-pace-rs-{}-{}-{}",
+        "ai-pace-rust-{}-{}-{}",
         tag,
         std::process::id(),
         n
@@ -32,13 +32,13 @@ fn temp_dir(tag: &str) -> PathBuf {
     dir
 }
 
-/// A temp `HOME` plus `Paths` whose `state_dir` is `<home>/.cache/ai-pace-rs`,
+/// A temp `HOME` plus `Paths` whose `state_dir` is `<home>/.cache/ai-pace-rust`,
 /// exactly the constant Python would derive from that `HOME`.
 fn paths_with_state(tag: &str) -> (Paths, PathBuf) {
     let home = temp_dir(tag);
-    let state = home.join(".cache/ai-pace-rs");
-    env::set_var("AI_PACE_RS_HOME", &home);
-    env::set_var("AI_PACE_RS_STATE_DIR", &state);
+    let state = home.join(".cache/ai-pace-rust");
+    env::set_var("AI_PACE_RUST_HOME", &home);
+    env::set_var("AI_PACE_RUST_STATE_DIR", &state);
     let paths = Paths::from_env();
     (paths, home)
 }

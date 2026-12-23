@@ -8,8 +8,8 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
-use ai_pace_rs::claude::load;
-use ai_pace_rs::paths::Paths;
+use ai_pace_rust::claude::load;
+use ai_pace_rust::paths::Paths;
 use common::{assert_json_eq, golden_dir, golden_lines};
 
 /// Builds `Paths` with the given Claude projects root and cache state dir.

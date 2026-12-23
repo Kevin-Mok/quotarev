@@ -1,39 +1,39 @@
-# ai-pace-rs: Rust port of ai-pace with incremental caches
+# ai-pace-rust: Rust port of ai-pace with incremental caches
 
 Status: completed 2026-12-23. Ported, benchmarked, and documented; Python `ai-pace` remains production.
-This file is the living ExecPlan at `plans/ai-pace-rs.md`, tracked in
+This file is the living ExecPlan at `plans/ai-pace-rust.md`, tracked in
 `~/linux-config`. The worker prompt in
-[Worker prompt](#worker-prompt) is saved to `prompts/ai-pace-rs.md` in the same
-commit, `docs(plan): add ai-pace-rs`.
+[Worker prompt](#worker-prompt) is saved to `prompts/ai-pace-rust.md` in the same
+commit, `docs(plan): add ai-pace-rust`.
 
 Workers: before your card, follow the rules under
 [Worker prompt](#worker-prompt), section Optimized Prompt. The orchestrator
-launches you with `handoff-sa` in worktree `.worktrees/ai-pace-rs-<card-id>` on
-branch `ai-pace-rs-<card-id>`.
+launches you with `handoff-sa` in worktree `.worktrees/ai-pace-rust-<card-id>` on
+branch `ai-pace-rust-<card-id>`.
 
 ## Purpose and observable outcome
 
-Rewrite `ai-pace` in Rust as a side-by-side binary `ai-pace-rs` that renders the
+Rewrite `ai-pace` in Rust as a side-by-side binary `ai-pace-rust` that renders the
 same dashboard and machine interfaces from an incremental cache, so a frame never
 waits on the network or re-parses history. Benchmark it against the Python
 `ai-pace` that stays in production untouched.
 
 Done means all of this is observable:
 
-1. `ai-pace-rs --json`, `--context`, `--for`, `--model`, `--command`, `--once`,
+1. `ai-pace-rust --json`, `--context`, `--for`, `--model`, `--command`, `--once`,
    `--watch`, `--details`, `--debug`, `--plain`, `--wide`, `--mobile`, `--at`,
    `--model-bench`, `--apply`, `--revert`, `--history`, `--export-history`,
    `--sync-if-due` and `--route-opencode` exist with the Python exit codes.
-2. `cargo test --release --manifest-path ai-pace-rs/Cargo.toml` exits 0 with
+2. `cargo test --release --manifest-path ai-pace-rust/Cargo.toml` exits 0 with
    every golden suite green (byte parity for text output, semantic parity for
    JSON).
-3. `python3 ai-pace-rs/tests/golden/gen.py --check` exits 0.
-4. `scripts/executable_ai-pace-rs-bench --runs 10` prints a table with both
+3. `python3 ai-pace-rust/tests/golden/gen.py --check` exits 0.
+4. `scripts/executable_ai-pace-rust-bench --runs 10` prints a table with both
    binaries and exits 0 only when Rust meets the budgets in
    [Acceptance budgets](#acceptance-budgets).
 5. The three Python sources and their tests are byte-identical to their state at
    the start of the work (sha256 recorded in the plan).
-6. `~/.cache/ai-pace/` (Python state) is never written by `ai-pace-rs`.
+6. `~/.cache/ai-pace/` (Python state) is never written by `ai-pace-rust`.
 
 ## Current context
 
@@ -62,14 +62,14 @@ were taken while 4 Python watch instances were running and the load average was
 
 In scope:
 
-- A Cargo crate `ai-pace-rs/` at the repo root with a lib and one binary named
-  `ai-pace-rs`, installed to `~/.local/bin/ai-pace-rs` by a repo script.
+- A Cargo crate `ai-pace-rust/` at the repo root with a lib and one binary named
+  `ai-pace-rust`, installed to `~/.local/bin/ai-pace-rust` by a repo script.
 - Golden fixtures generated from the Python sources, committed, and used by the
   Rust tests as the definition of correct output.
-- Two caches under `~/.cache/ai-pace-rs/`: a quota snapshot and a pre-parsed
+- Two caches under `~/.cache/ai-pace-rust/`: a quota snapshot and a pre-parsed
   usage cache. A Claude JSONL offset cache.
 - A benchmark script that times both binaries and gates on budgets.
-- Docs: `docs/ai-pace-rs.md`, one `docs/smoke-tests.md` entry, one README line.
+- Docs: `docs/ai-pace-rust.md`, one `docs/smoke-tests.md` entry, one README line.
 
 Out of scope:
 
@@ -79,7 +79,7 @@ Out of scope:
 - Repointing callers (fish, i3, systemd, plugins, aliases) to the Rust binary.
   That is a follow-up plan after the benchmark.
 - Re-implementing provider quota APIs in Rust. `quota-axi` stays the fetcher.
-- Writing live harness configs. Write flags require `AI_PACE_RS_HOME` until the
+- Writing live harness configs. Write flags require `AI_PACE_RUST_HOME` until the
   switch-over plan removes the guard.
 - Argparse prefix abbreviations (`--js` for `--json`). Rust accepts exact flag
   names only; the switch-over plan audits callers.
@@ -121,18 +121,18 @@ quota-axi --json --max-age 30s        opencode.db / ~/.claude/projects
 | Decision | Value | Reason |
 | --- | --- | --- |
 | Language | Rust | User's choice. The architecture gives most of the win in any language; Rust adds ~3 ms startup and the fastest delta parse. |
-| Port scope | Full port | User's choice. Write flags are ported and tested under `AI_PACE_RS_HOME`. |
-| Rollout | Side-by-side `ai-pace-rs` | User's choice. Python keeps running production, including in-flight edits. |
+| Port scope | Full port | User's choice. Write flags are ported and tested under `AI_PACE_RUST_HOME`. |
+| Rollout | Side-by-side `ai-pace-rust` | User's choice. Python keeps running production, including in-flight edits. |
 | Quota fetch | `quota-axi --json --max-age 30s`, no `--provider` filter | Restricting providers saved 0.3 s of 2.6 s and risks dropping a lane `build` reads. |
 | Quota staleness | Up to 60 s | Quota windows are 5 h and 7 d. |
 | Default watch tick | 1.0 s (`--watch SECONDS` overrides) | Python's 5 s was hiding work time; "snappy" needs a faster tick. Deviation is documented. |
-| State directory | `~/.cache/ai-pace-rs/` | Never collides with Python's `~/.cache/ai-pace/`. |
-| Write flags | Exit 2 unless `AI_PACE_RS_HOME` is set | Protects live `opencode.json`, `CLAUDE.md`, `config.toml` while Python is production. |
+| State directory | `~/.cache/ai-pace-rust/` | Never collides with Python's `~/.cache/ai-pace/`. |
+| Write flags | Exit 2 unless `AI_PACE_RUST_HOME` is set | Protects live `opencode.json`, `CLAUDE.md`, `config.toml` while Python is production. |
 | JSON parity | Semantic for `--json` and state files, byte for every text render | Float formatting differs at the last bit; text is what users compare. |
 | Width | Embed a table generated from Python's `dwidth` | Exact parity by construction; no Unicode version drift. |
 | Rounding | Python `round(x, n)` equals `format!("{:.*}", n, x).parse::<f64>()` | Rust `f64::round` is half away from zero; Python is half to even on the exact binary value. |
 | Negative division | `//` and `%` become `div_euclid` and `rem_euclid` | Rust `/` and `%` truncate toward zero. |
-| Parallel writers | `handoff-sa --dir` into `.worktrees/ai-pace-rs-<card-id>` on branch `ai-pace-rs-<card-id>` | AGENTS.md exception for parallel writers; `xqc-swarm` and `handoff-sa`. |
+| Parallel writers | `handoff-sa --dir` into `.worktrees/ai-pace-rust-<card-id>` on branch `ai-pace-rust-<card-id>` | AGENTS.md exception for parallel writers; `xqc-swarm` and `handoff-sa`. |
 | Worker model | `opendesign/deepseek-v4.1-flash-eco` (ds-1214) | Plan default; the user named no model. |
 | Python baseline | Working tree at start, sha256 pinned in `BASELINE.json` | The file is being edited; fixtures name what they were generated from. |
 
@@ -155,14 +155,14 @@ no async runtime.
 
 ## Acceptance budgets
 
-Measured by `scripts/executable_ai-pace-rs-bench` with hyperfine, 10 runs after
+Measured by `scripts/executable_ai-pace-rust-bench` with hyperfine, 10 runs after
 1 warmup, load average printed beside the result. The script warns when load
 exceeds 6 and still asserts.
 
 | ID | Check | Budget | Python today |
 | --- | --- | --- | --- |
-| A1 | `ai-pace-rs --json`, warm cache, p50 | <= 60 ms | about 3.7 s |
-| A2 | `ai-pace-rs --json`, usage cache removed, snapshot present, p50 | <= 600 ms | about 3.7 s |
+| A1 | `ai-pace-rust --json`, warm cache, p50 | <= 60 ms | about 3.7 s |
+| A2 | `ai-pace-rust --json`, usage cache removed, snapshot present, p50 | <= 600 ms | about 3.7 s |
 | A3 | `--watch` cold start with no snapshot: first frame | <= 100 ms, then quota arrives within 5 s without blocking | 2.6 s to first frame |
 | A4 | Watch frame on the `load_claude_usage` path, warm | <= 50 ms | 13.5 s |
 | A5 | Golden parity | every suite green | n/a |
@@ -203,12 +203,12 @@ The plan is done when every item under "Done means" is observable.
   `throttled_quota`, `benchmark_quota`, `message_row`. Referenced.
 - `references/cli-and-shell.md` - output rules for the bench script. Loaded.
 - `AGENTS.md` - commit, push and report rules. Loaded by the harness.
-- `plans/ai-pace-rs.md` - this plan. Loaded.
+- `plans/ai-pace-rust.md` - this plan. Loaded.
 
 ### Optimized Prompt
 
 ```prompt
-You implement exactly one card of the plan file plans/ai-pace-rs.md: card {{CARD_ID}}.
+You implement exactly one card of the plan file plans/ai-pace-rust.md: card {{CARD_ID}}.
 
 <goal>
 Make the card's done-check command exit 0 with the output the card states. Nothing else counts as done.
@@ -218,7 +218,7 @@ Make the card's done-check command exit 0 with the output the card states. Nothi
 - Create or edit only the files the card lists. Never touch dot_local/bin/*ai-pace*, tests/test_ai_pace_*.py, or another card's files.
 - Write the card's RED test first and run it. Confirm it fails for the reason the card states. Then write the minimum code that makes it pass.
 - Port Python behavior literally. These three rules are mandatory: Python round(x, n) is format!("{:.*}", n, x).parse::<f64>() in Rust; Python // and % become div_euclid and rem_euclid; every SQL LIKE is evaluated on the raw data text with ASCII case-insensitive matching, never on parsed fields.
-- Use only the dependencies already in ai-pace-rs/Cargo.toml. Do not add clap, tokio, reqwest or async code.
+- Use only the dependencies already in ai-pace-rust/Cargo.toml. Do not add clap, tokio, reqwest or async code.
 - When a command fails, read the whole error before changing anything. After three failed attempts at the same step, stop and report; do not keep editing.
 - Do not guess. If the card leaves a choice open, report it as a question in your final message instead of deciding.
 - You work inside a git worktree on your own branch. Never switch branches, never touch the main checkout, never delete a file you did not create.
@@ -242,11 +242,11 @@ Questions: only if the card left a choice open
 
 <constraints>
 - No new files beyond the card's list without reporting why.
-- No network calls in tests. Tests read fixtures under ai-pace-rs/tests/golden/ and temp directories only.
-- Tests never read the live ~/.cache/ai-pace, ~/.claude or ~/.local/share/opencode. Set AI_PACE_RS_HOME, AI_PACE_RS_STATE_DIR and AI_PACE_RS_OPENCODE_DB to temp paths in every test.
+- No network calls in tests. Tests read fixtures under ai-pace-rust/tests/golden/ and temp directories only.
+- Tests never read the live ~/.cache/ai-pace, ~/.claude or ~/.local/share/opencode. Set AI_PACE_RUST_HOME, AI_PACE_RUST_STATE_DIR and AI_PACE_RUST_OPENCODE_DB to temp paths in every test.
 ```
 
-Saved: `prompts/ai-pace-rs.md` (first step after approval).
+Saved: `prompts/ai-pace-rust.md` (first step after approval).
 
 ### Adapter Notes
 
@@ -285,7 +285,7 @@ in `scaffold`; later cards only fill their own files.
 
 | Wave | Card | Owned files | Depends on |
 | --- | --- | --- | --- |
-| 1 | `scaffold` | `ai-pace-rs/Cargo.toml`, `Cargo.lock`, `src/lib.rs`, `src/main.rs`, `src/args.rs`, `src/paths.rs`, empty stubs for the other modules, `tests/paths.rs`, `.gitignore` | - |
+| 1 | `scaffold` | `ai-pace-rust/Cargo.toml`, `Cargo.lock`, `src/lib.rs`, `src/main.rs`, `src/args.rs`, `src/paths.rs`, empty stubs for the other modules, `tests/paths.rs`, `.gitignore` | - |
 | 2 | `golden-gen-read` | `tests/golden/gen.py`, `tests/golden/*.jsonl`, `width_table.bin`, `BASELINE.json`, `README.md`, `tests/golden/fixtures/*` | `scaffold` |
 | 2 | `golden-gen-write` | `tests/golden/gen_write.py`, `tests/golden/write_cases.jsonl` | `scaffold` |
 | 2 | `types` | `src/types.rs`, `tests/types_roundtrip.rs` | `scaffold`; its done-check needs `golden-gen-read` |
@@ -307,14 +307,14 @@ in `scaffold`; later cards only fill their own files.
 | 2 | `quota-snapshot` | `src/snapshot.rs`, `tests/snapshot.rs` | `scaffold` |
 | 2 | `args` | `src/args.rs`, `tests/args.rs` | `scaffold` |
 | 6 | `wire` | `src/main.rs`, `src/args.rs`, `tests/golden_cli.rs` | all above |
-| 7 | `bench` | `scripts/executable_ai-pace-rs-build`, `scripts/executable_ai-pace-rs-bench`, `docs/ai-pace-rs.md`, `docs/smoke-tests.md`, `README.md` | nothing for the scripts and docs; its done-check needs `wire` |
+| 7 | `bench` | `scripts/executable_ai-pace-rust-build`, `scripts/executable_ai-pace-rust-bench`, `docs/ai-pace-rust.md`, `docs/smoke-tests.md`, `README.md` | nothing for the scripts and docs; its done-check needs `wire` |
 
 Every card's report: status, files with +lines -lines, commands with exit codes,
 risks. The user approved the swarm on 2026-12-22 (1214-eco, max 10). The
 orchestrator launches one card per process with `handoff-sa`:
 
-    git worktree add -b ai-pace-rs-<ID> .worktrees/ai-pace-rs-<ID> main
-    handoff-sa --dir .worktrees/ai-pace-rs-<ID> plans/ai-pace-rs.md <ID>
+    git worktree add -b ai-pace-rust-<ID> .worktrees/ai-pace-rust-<ID> main
+    handoff-sa --dir .worktrees/ai-pace-rust-<ID> plans/ai-pace-rust.md <ID>
 
 Concurrency is min(ready shards, 10 minus eco workers other sessions run),
 and drops to 5 when the 1-minute load exceeds 12. On pass: rebase the branch
@@ -328,11 +328,11 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
 
 ### `scaffold`
 
-- Goal: `ai-pace-rs --version` prints `ai-pace-rs 0.1.0` from a release build.
+- Goal: `ai-pace-rust --version` prints `ai-pace-rust 0.1.0` from a release build.
 - Files: those in the shard table. Forbidden: every other path.
 - Contract:
-  - `Cargo.toml`: package `ai-pace-rs` 0.1.0, edition 2021, lib `ai_pace_rs` at
-    `src/lib.rs`, bin `ai-pace-rs` at `src/main.rs`. Dependencies: `serde`
+  - `Cargo.toml`: package `ai-pace-rust` 0.1.0, edition 2021, lib `ai_pace_rust` at
+    `src/lib.rs`, bin `ai-pace-rust` at `src/main.rs`. Dependencies: `serde`
     (derive), `serde_json` (preserve_order), `rusqlite` 0.44 (bundled),
     `chrono` (clock), `chrono-tz`, `libc`, `ureq` 3.6. Resolve the unversioned
     ones with `cargo add`. `[profile.release]`: `opt-level = 3`, `lto = true`,
@@ -344,15 +344,15 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
   - `src/paths.rs`: `pub struct Paths` with `home, lc, state_dir, opencode_db,
     claude_projects, opencode_live, opencode_src, claude_md, codex_config,
     codex_config_src, opencode_bin, quota_bin, quota_file: Option<PathBuf>`.
-    `Paths::from_env()` reads, in order, `AI_PACE_RS_HOME` else `$HOME`;
-    `AI_PACE_RS_LC` else `$HOME/linux-config`; `AI_PACE_RS_STATE_DIR` else
-    `$HOME/.cache/ai-pace-rs`; `AI_PACE_RS_OPENCODE_DB` else
+    `Paths::from_env()` reads, in order, `AI_PACE_RUST_HOME` else `$HOME`;
+    `AI_PACE_RUST_LC` else `$HOME/linux-config`; `AI_PACE_RUST_STATE_DIR` else
+    `$HOME/.cache/ai-pace-rust`; `AI_PACE_RUST_OPENCODE_DB` else
     `AI_PACE_OPENCODE_DB` else `$HOME/.local/share/opencode/opencode.db`;
-    `AI_PACE_RS_CLAUDE_PROJECTS` else `AI_PACE_CLAUDE_PROJECTS` else
-    `$HOME/.claude/projects`; `AI_PACE_RS_CODEX_CONFIG` else
+    `AI_PACE_RUST_CLAUDE_PROJECTS` else `AI_PACE_CLAUDE_PROJECTS` else
+    `$HOME/.claude/projects`; `AI_PACE_RUST_CODEX_CONFIG` else
     `AI_PACE_CODEX_CONFIG` else `$HOME/.codex/config.toml`;
-    `AI_PACE_RS_QUOTA_FILE`, `AI_PACE_RS_QUOTA_BIN` (default `quota-axi`),
-    `AI_PACE_RS_OPENCODE_BIN`. The remaining paths equal Python's constants with
+    `AI_PACE_RUST_QUOTA_FILE`, `AI_PACE_RUST_QUOTA_BIN` (default `quota-axi`),
+    `AI_PACE_RUST_OPENCODE_BIN`. The remaining paths equal Python's constants with
     `home` and `lc` substituted.
   - `src/args.rs`: `pub struct Args` mirroring every flag in Python `main`, with
     `watch: Option<f64>` whose bare `--watch` is 1.0, `export_history:
@@ -363,21 +363,21 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
     argparse conflicts in `main` (`--watch` with `--once`, `--mobile` with
     `--wide`) are errors here too.
   - `src/main.rs` in this card: `--version`, `--help` (the Python docstring's
-    flag list with `ai-pace` replaced by `ai-pace-rs`), and every other
-    invocation exits 70 with `ai-pace-rs: not implemented until card wire`.
-  - `.gitignore`: append `/ai-pace-rs/target/`.
+    flag list with `ai-pace` replaced by `ai-pace-rust`), and every other
+    invocation exits 70 with `ai-pace-rust: not implemented until card wire`.
+  - `.gitignore`: append `/ai-pace-rust/target/`.
 - Steps: write `Cargo.toml`; `cargo add serde_json --features preserve_order`;
   `cargo add serde --features derive`; `cargo add rusqlite --features bundled`;
   `cargo add chrono --features clock`; `cargo add chrono-tz`; `cargo add libc`;
   `cargo add ureq`; write the three source files and the stubs; build.
-- RED then GREEN: `tests/paths.rs` first: it sets each `AI_PACE_RS_*` variable
+- RED then GREEN: `tests/paths.rs` first: it sets each `AI_PACE_RUST_*` variable
   and asserts the field. RED: the binary does not compile. GREEN: the test
   passes.
 - Done-check (unverified):
-  `cargo build --release --manifest-path ai-pace-rs/Cargo.toml && ai-pace-rs/target/release/ai-pace-rs --version && test -z "$(git status --short ai-pace-rs | grep target)"`
-  exits 0 and prints `ai-pace-rs 0.1.0`. Verified 2026-12-22; the first form
+  `cargo build --release --manifest-path ai-pace-rust/Cargo.toml && ai-pace-rust/target/release/ai-pace-rust --version && test -z "$(git status --short ai-pace-rust | grep target)"`
+  exits 0 and prints `ai-pace-rust 0.1.0`. Verified 2026-12-22; the first form
   used `grep -c`, which exits 1 on zero matches.
-- Commit: `build(ai-pace-rs): scaffold the Rust crate`
+- Commit: `build(ai-pace-rust): scaffold the Rust crate`
 
 ### `golden-gen-read`
 
@@ -442,12 +442,12 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
     exit`. `--at` never writes live state.
 - Steps: write `gen.py` with one function per output; run `--write`; inspect
   line counts; run `--check`.
-- RED then GREEN: RED: `python3 ai-pace-rs/tests/golden/gen.py --check` exits 2
+- RED then GREEN: RED: `python3 ai-pace-rust/tests/golden/gen.py --check` exits 2
   (no files). GREEN: exits 0 and each JSONL has the stated minimum line count.
 - Done-check (unverified):
-  `python3 ai-pace-rs/tests/golden/gen.py --check && test $(wc -l < ai-pace-rs/tests/golden/state_cases.jsonl) -ge 16 && test $(stat -c %s ai-pace-rs/tests/golden/width_table.bin) -eq 196608`
+  `python3 ai-pace-rust/tests/golden/gen.py --check && test $(wc -l < ai-pace-rust/tests/golden/state_cases.jsonl) -ge 16 && test $(stat -c %s ai-pace-rust/tests/golden/width_table.bin) -eq 196608`
   exits 0.
-- Commit: `test(ai-pace-rs): add read-path golden fixtures`
+- Commit: `test(ai-pace-rust): add read-path golden fixtures`
 
 ### `golden-gen-write`
 
@@ -473,12 +473,12 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
   `--sync-if-due` with it older than 240 s; W6 `--route-opencode` with no knob
   drift; W7 `--export-history <tmp>/ledger.json`; W8 `--revert` with no
   backups.
-- RED then GREEN: RED: `python3 ai-pace-rs/tests/golden/gen_write.py --check`
+- RED then GREEN: RED: `python3 ai-pace-rust/tests/golden/gen_write.py --check`
   exits 1 (file missing). GREEN: exits 0.
 - Done-check (unverified):
-  `python3 ai-pace-rs/tests/golden/gen_write.py --check && test $(wc -l < ai-pace-rs/tests/golden/write_cases.jsonl) -eq 8`
+  `python3 ai-pace-rust/tests/golden/gen_write.py --check && test $(wc -l < ai-pace-rust/tests/golden/write_cases.jsonl) -eq 8`
   exits 0.
-- Commit: `test(ai-pace-rs): add write-path golden fixtures`
+- Commit: `test(ai-pace-rust): add write-path golden fixtures`
 
 ### `types`
 
@@ -507,9 +507,9 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
   for every `state_cases.jsonl` line, `serde_json::to_value(state) == case["state"]`
   and the same for `inputs`.
 - Done-check (unverified):
-  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test types_roundtrip`
+  `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test types_roundtrip`
   exits 0 with `test result: ok`.
-- Commit: `feat(ai-pace-rs): add state and usage types`
+- Commit: `feat(ai-pace-rust): add state and usage types`
 
 ### `width`
 
@@ -525,9 +525,9 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
 - RED then GREEN: RED: the test sweeps the table and fails. GREEN: all 196,608
   code points match.
 - Done-check (unverified):
-  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test width`
+  `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test width`
   exits 0.
-- Commit: `feat(ai-pace-rs): port display width`
+- Commit: `feat(ai-pace-rust): port display width`
 
 ### `pace-core`
 
@@ -544,9 +544,9 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
 - RED then GREEN: RED: the test fails on the `helpers` field of the first
   case. GREEN: every case's `helpers` matches.
 - Done-check (unverified):
-  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_pace`
+  `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_pace`
   exits 0.
-- Commit: `feat(ai-pace-rs): port pacing helpers`
+- Commit: `feat(ai-pace-rust): port pacing helpers`
 
 ### `context`
 
@@ -556,13 +556,13 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
   `pub fn context_block(state: &State) -> String`;
   `pub fn for_harness(state: &State, harness: &str) -> Result<String, String>`.
   The `Err` text is the Python `ValueError` message; `wire` prints
-  `ai-pace-rs: <message>` and exits 2.
+  `ai-pace-rust: <message>` and exits 2.
 - RED then GREEN: RED: first case differs. GREEN: all cases match for
   `context` and every `for_harness` entry.
 - Done-check (unverified):
-  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_context`
+  `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_context`
   exits 0.
-- Commit: `feat(ai-pace-rs): port context block`
+- Commit: `feat(ai-pace-rust): port context block`
 
 ### `usage-opencode`
 
@@ -599,9 +599,9 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
   caught after `reconcile`; a corrupt file is rebuilt; rows past 32 days are
   dropped; a truncated Kimi map is recounted.
 - Done-check (unverified):
-  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_usage --test cache`
+  `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_usage --test cache`
   exits 0.
-- Commit: `feat(ai-pace-rs): port OpenCode usage loaders and cache`
+- Commit: `feat(ai-pace-rust): port OpenCode usage loaders and cache`
 
 ### `usage-claude`
 
@@ -616,9 +616,9 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
 - RED then GREEN: RED: golden case differs. GREEN: golden matches; cache cases
   pass for append, rewrite and truncate.
 - Done-check (unverified):
-  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_claude --test claude_cache`
+  `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_claude --test claude_cache`
   exits 0.
-- Commit: `feat(ai-pace-rs): port Claude usage with offset cache`
+- Commit: `feat(ai-pace-rust): port Claude usage with offset cache`
 
 ### `quota`
 
@@ -644,9 +644,9 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
   fetch through a fake `quota_bin` script; the 6 h catalog TTL is honored;
   `read_only` never writes.
 - Done-check (unverified):
-  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_quota`
+  `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_quota`
   exits 0.
-- Commit: `feat(ai-pace-rs): port free-flash guard and quota snapshot`
+- Commit: `feat(ai-pace-rust): port free-flash guard and quota snapshot`
 
 ### `render-table`
 
@@ -662,9 +662,9 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
 - RED then GREEN: RED: first `render` case differs. GREEN: every case with kind
   `render` or `wide` matches.
 - Done-check (unverified):
-  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_render`
+  `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_render`
   exits 0.
-- Commit: `feat(ai-pace-rs): port the table renderer`
+- Commit: `feat(ai-pace-rust): port the table renderer`
 
 ### `render-mobile`
 
@@ -674,9 +674,9 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
   from Python.
 - RED then GREEN: RED: first `mobile` case differs. GREEN: all match.
 - Done-check (unverified):
-  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_mobile`
+  `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_mobile`
   exits 0.
-- Commit: `feat(ai-pace-rs): port the mobile renderer`
+- Commit: `feat(ai-pace-rust): port the mobile renderer`
 
 ### `build`
 
@@ -697,9 +697,9 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
 - RED then GREEN: RED: first case's `state` differs. GREEN: every case matches
   by `assert_json_eq`.
 - Done-check (unverified):
-  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_state`
+  `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_state`
   exits 0.
-- Commit: `feat(ai-pace-rs): port state build and model bench`
+- Commit: `feat(ai-pace-rust): port state build and model bench`
 
 ### `apply`
 
@@ -720,9 +720,9 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
 - RED then GREEN: RED: W1's tree differs. GREEN: W1 to W6 and W8 match on
   files, stdout, stderr and exit code after `strip_volatile`.
 - Done-check (unverified):
-  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_write`
+  `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_write`
   exits 0.
-- Commit: `feat(ai-pace-rs): port apply, sync and route`
+- Commit: `feat(ai-pace-rust): port apply, sync and route`
 
 ### `revert-history`
 
@@ -736,9 +736,9 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
   export_usage_history, load_quota_payload`. The quota payload is an argument.
 - RED then GREEN: RED: W2 differs. GREEN: W2, W3 and W7 match.
 - Done-check (unverified):
-  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_history`
+  `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_history`
   exits 0.
-- Commit: `feat(ai-pace-rs): port history, revert and export`
+- Commit: `feat(ai-pace-rust): port history, revert and export`
 
 ### `watch`
 
@@ -759,9 +759,9 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
   a test with a refresher that sleeps 5 s still produces 10 frames in under
   1 s of fake time.
 - Done-check (unverified):
-  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test watch`
+  `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test watch`
   exits 0.
-- Commit: `feat(ai-pace-rs): port the watch loop`
+- Commit: `feat(ai-pace-rust): port the watch loop`
 
 ### `wire`
 
@@ -799,53 +799,53 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
 - Files: `src/main.rs`, `tests/golden_cli.rs`.
 - Contract: `main` dispatches as Python `main` does. Write flags (`--apply`,
   `--revert`, `--sync-if-due`, `--route-opencode`) exit 2 with
-  `ai-pace-rs: write flags need AI_PACE_RS_HOME until switch-over` when
-  `AI_PACE_RS_HOME` is unset. One-shot machine modes call `load_snapshot`; on
-  `Missing` or `Stale` past 60 s they print `⏳ ai-pace-rs: fetching quota…` to
+  `ai-pace-rust: write flags need AI_PACE_RUST_HOME until switch-over` when
+  `AI_PACE_RUST_HOME` is unset. One-shot machine modes call `load_snapshot`; on
+  `Missing` or `Stale` past 60 s they print `⏳ ai-pace-rust: fetching quota…` to
   stderr, call `fetch_snapshot`, then continue. Watch mode never fetches on the
   frame path. `--quiet` refreshes both caches and writes `routing-state.json`.
   `free_flash` is computed in the refresher thread, never on the frame path.
-  Tests run the binary through `env!("CARGO_BIN_EXE_ai-pace-rs")`.
+  Tests run the binary through `env!("CARGO_BIN_EXE_ai-pace-rust")`.
 - RED then GREEN: RED: first CLI case exits 70. GREEN: all cases match.
 - Done-check (unverified):
-  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml && python3 ai-pace-rs/tests/golden/gen.py --check`
+  `cargo test --release --manifest-path ai-pace-rust/Cargo.toml && python3 ai-pace-rust/tests/golden/gen.py --check`
   exits 0 with every suite `ok`. Run it in the card's worktree, where the
   Python sources are clean; the main checkout may carry another session's
   uncommitted ai-pace edits.
-- Commit: `feat(ai-pace-rs): wire the CLI`
+- Commit: `feat(ai-pace-rust): wire the CLI`
 
 ### `bench`
 
 - Goal: one command builds, installs and benchmarks both binaries against the
   budgets.
-- Files: `scripts/executable_ai-pace-rs-build`,
-  `scripts/executable_ai-pace-rs-bench`, `docs/ai-pace-rs.md`,
+- Files: `scripts/executable_ai-pace-rust-build`,
+  `scripts/executable_ai-pace-rust-bench`, `docs/ai-pace-rust.md`,
   `docs/smoke-tests.md` (one entry), `README.md` (one line next to its existing
   ai-pace mention).
 - Contract:
-  - `executable_ai-pace-rs-build` runs `cargo build --release --manifest-path
-    ai-pace-rs/Cargo.toml` then `install -m 0755 ai-pace-rs/target/release/ai-pace-rs
-    ~/.local/bin/ai-pace-rs`. Exit 0 on success, 1 on a build error.
-  - `executable_ai-pace-rs-bench [--runs N] [--json] [--plain]`: prints the
+  - `executable_ai-pace-rust-build` runs `cargo build --release --manifest-path
+    ai-pace-rust/Cargo.toml` then `install -m 0755 ai-pace-rust/target/release/ai-pace-rust
+    ~/.local/bin/ai-pace-rust`. Exit 0 on success, 1 on a build error.
+  - `executable_ai-pace-rust-bench [--runs N] [--json] [--plain]`: prints the
     load average first and a warning line when it exceeds 6. Runs hyperfine
     with 1 warmup and N runs (default 10) for the pairs: `ai-pace --once
-    --plain --wide` vs `ai-pace-rs --once --plain --wide`; `ai-pace --json` vs
-    `ai-pace-rs --json`; `ai-pace --context` vs `ai-pace-rs --context`; and
-    A2 with `--setup 'rm -rf ~/.cache/ai-pace-rs/usage-cache.json'`. A4 runs
-    `ai-pace-rs --watch 1` for 3 s under `script` and reports the frame
+    --plain --wide` vs `ai-pace-rust --once --plain --wide`; `ai-pace --json` vs
+    `ai-pace-rust --json`; `ai-pace --context` vs `ai-pace-rust --context`; and
+    A2 with `--setup 'rm -rf ~/.cache/ai-pace-rust/usage-cache.json'`. A4 runs
+    `ai-pace-rust --watch 1` for 3 s under `script` and reports the frame
     counter the binary prints with `--debug`. Output follows
     `references/cli-and-shell.md`: emoji headings, aligned columns, `--plain`
     for ASCII, `--json` for machine output. Exit 1 when a budget fails, 0
     otherwise. Both Python commands write live Python state exactly as the
     running dashboards do; the script says so in its header line.
-  - `docs/ai-pace-rs.md` starts with a two-sentence overview, then build,
-    benchmark, cache layout, the `AI_PACE_RS_*` seams and the write-flag guard.
-- RED then GREEN: RED: `scripts/executable_ai-pace-rs-bench --runs 1` exits
+  - `docs/ai-pace-rust.md` starts with a two-sentence overview, then build,
+    benchmark, cache layout, the `AI_PACE_RUST_*` seams and the write-flag guard.
+- RED then GREEN: RED: `scripts/executable_ai-pace-rust-bench --runs 1` exits
   127. GREEN: exits 0 within budgets, or prints which budget failed.
 - Done-check (unverified):
-  `scripts/executable_ai-pace-rs-build && scripts/executable_ai-pace-rs-bench --runs 10`
+  `scripts/executable_ai-pace-rust-build && scripts/executable_ai-pace-rust-bench --runs 10`
   exits 0.
-- Commit: `feat(ai-pace-rs): add build and benchmark scripts`
+- Commit: `feat(ai-pace-rust): add build and benchmark scripts`
 
 ## Card added 2026-12-22 18:25: feed the frame from the cache
 
@@ -853,9 +853,9 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
 
 - Goal: the loaders compute from cached rows, so a frame never queries SQLite,
   and cache-fed results equal the database-direct results.
-- Files: `ai-pace-rs/src/usage.rs`, `ai-pace-rs/src/cache.rs`,
-  `ai-pace-rs/src/quota.rs`, `ai-pace-rs/tests/golden_usage.rs`,
-  `ai-pace-rs/tests/cache.rs`. Forbidden: every other path.
+- Files: `ai-pace-rust/src/usage.rs`, `ai-pace-rust/src/cache.rs`,
+  `ai-pace-rust/src/quota.rs`, `ai-pace-rust/tests/golden_usage.rs`,
+  `ai-pace-rust/tests/cache.rs`. Forbidden: every other path.
 - Contract: split each loader into read and reduce.
   `pub fn workload_from_rows(now: f64, rows: &[UsageRow], db_label: &str) -> Workload`,
   `pub fn go_flash_spend_from_rows(now: f64, rows: &[UsageRow], db_label: &str) -> GoFlashUsage`,
@@ -874,9 +874,9 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
   `read_rows(..., RowPred::All)` equals its database-direct twin, and every
   golden usage case still passes.
 - Done-check (unverified):
-  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_usage --test cache --test golden_quota`
+  `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_usage --test cache --test golden_quota`
   exits 0.
-- Commit: `feat(ai-pace-rs): compute usage from cached rows`
+- Commit: `feat(ai-pace-rust): compute usage from cached rows`
 
 ## Card added 2026-12-22 18:45: keep Kimi cost through the cache
 
@@ -884,8 +884,8 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
 
 - Goal: the all-time Kimi total from the cache carries its recorded database
   cost, so a real `cost` on a Kimi row survives.
-- Files: `ai-pace-rs/src/cache.rs`, `ai-pace-rs/src/usage.rs`,
-  `ai-pace-rs/tests/cache.rs`. Forbidden: every other path.
+- Files: `ai-pace-rust/src/cache.rs`, `ai-pace-rust/src/usage.rs`,
+  `ai-pace-rust/tests/cache.rs`. Forbidden: every other path.
 - Contract: `CacheFile.kimi_all_time` maps row id to a struct `KimiEntry
   { tokens: Tokens, db_cost: f64 }` instead of `Tokens`. `schema` becomes `2`;
   a cache with another schema is rebuilt from scratch, as before.
@@ -894,9 +894,9 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
   `"cost": 0.25` expects `db_cost == 0.25` and gets `0.0`. GREEN: it passes and
   the existing cache tests still pass.
 - Done-check (unverified):
-  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test cache --test golden_usage`
+  `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test cache --test golden_usage`
   exits 0.
-- Commit: `fix(ai-pace-rs): keep Kimi cost in the usage cache`
+- Commit: `fix(ai-pace-rust): keep Kimi cost in the usage cache`
 
 ## Cards added 2026-12-22 17:30 (swarm to 10)
 
@@ -906,7 +906,7 @@ already declares `backup` and `snapshot`. Each is one worker.
 ### `parity-util`
 
 - Goal: every golden test compares JSON one way, from one shared helper.
-- Files: `ai-pace-rs/tests/common/mod.rs`, `ai-pace-rs/tests/parity_util.rs`.
+- Files: `ai-pace-rust/tests/common/mod.rs`, `ai-pace-rust/tests/parity_util.rs`.
   Forbidden: every other path. No new dependencies.
 - Contract, all `pub` in `tests/common/mod.rs`:
   - `fn assert_json_eq(actual: &serde_json::Value, expected: &serde_json::Value)`
@@ -922,21 +922,21 @@ already declares `backup` and `snapshot`. Each is one worker.
     the keys `generated_at, generated_ts, ts, time, checked_at, refreshedAt,
     at` at every depth.
   - `fn temp_home(tag: &str) -> std::path::PathBuf` creates and returns a new
-    directory `ai-pace-rs-<tag>-<pid>-<counter>` under `std::env::temp_dir()`.
+    directory `ai-pace-rust-<tag>-<pid>-<counter>` under `std::env::temp_dir()`.
 - Steps: write the helper; write `parity_util.rs` with `mod common;`; run it.
 - RED then GREEN: RED: `cargo test --test parity_util` exits 101, `mod common`
   unresolved. GREEN: `1` vs `1.0` equal; `0.1 + 0.2` vs `0.3` equal; `1` vs `2`
   panics inside `std::panic::catch_unwind` with a pointer ending `/`;
   `{"a":{"ts":1,"b":2}}` strips to `{"a":{"b":2}}`.
 - Done-check (unverified):
-  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test parity_util`
+  `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test parity_util`
   exits 0.
-- Commit: `test(ai-pace-rs): add the shared parity helpers`
+- Commit: `test(ai-pace-rust): add the shared parity helpers`
 
 ### `term`
 
 - Goal: `terminal_size` returns what Python returns.
-- Files: `ai-pace-rs/src/term.rs`, `ai-pace-rs/tests/term.rs`. Forbidden: every
+- Files: `ai-pace-rust/src/term.rs`, `ai-pace-rust/tests/term.rs`. Forbidden: every
   other path.
 - Contract: `pub fn terminal_size() -> (u16, u16)` ports Python
   `terminal_size` in `dot_local/bin/executable_ai-pace`: ioctl `TIOCGWINSZ`
@@ -948,15 +948,15 @@ already declares `backup` and `snapshot`. Each is one worker.
   Python function returns for a non-TTY; a second case sets the environment
   variables Python reads and expects the matching values.
 - Done-check (unverified):
-  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test term`
+  `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test term`
   exits 0.
-- Commit: `feat(ai-pace-rs): port terminal size`
+- Commit: `feat(ai-pace-rust): port terminal size`
 
 ### `watch-loop`
 
 - Goal: the repaint loop writes Python's frame bytes and returns 130 on
   interrupt.
-- Files: `ai-pace-rs/src/watch.rs`, `ai-pace-rs/tests/watch.rs`. Forbidden:
+- Files: `ai-pace-rust/src/watch.rs`, `ai-pace-rust/tests/watch.rs`. Forbidden:
   every other path.
 - Contract: port Python `watch_dashboard` without `execv`:
   `pub static INTERRUPTED: std::sync::atomic::AtomicBool;`
@@ -978,15 +978,15 @@ already declares `backup` and `snapshot`. Each is one worker.
   error frame and keeps looping; setting `INTERRUPTED` from the fake `sleep`
   returns 130.
 - Done-check (unverified):
-  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test watch`
+  `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test watch`
   exits 0.
-- Commit: `feat(ai-pace-rs): port the watch loop`
+- Commit: `feat(ai-pace-rust): port the watch loop`
 
 ### `backup`
 
 - Goal: backups, atomic writes and history lines land exactly where Python
   puts them.
-- Files: `ai-pace-rs/src/backup.rs`, `ai-pace-rs/tests/backup.rs`. Forbidden:
+- Files: `ai-pace-rust/src/backup.rs`, `ai-pace-rust/tests/backup.rs`. Forbidden:
   every other path.
 - Contract: port Python `atomic_write`, `new_backup_batch`, `backup_file` and
   `log_change`, each taking `paths: &crate::paths::Paths` and using
@@ -995,22 +995,22 @@ already declares `backup` and `snapshot`. Each is one worker.
   `backup_file` returns the backup path Python returns.
 - Steps: read the four Python functions; port; write tests under
   `common::temp_home("backup")` with `Paths` built by
-  `AI_PACE_RS_STATE_DIR`.
+  `AI_PACE_RUST_STATE_DIR`.
 - RED then GREEN: RED: `cargo test --test backup` exits 101. GREEN:
   `atomic_write` creates parent directories and replaces a file's content;
   `backup_file` copies into `<state_dir>/backups/<batch>/` and returns that
   path; `log_change` appends one JSON object per call with Python's keys;
   `new_backup_batch` names batches in Python's format.
 - Done-check (unverified):
-  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test backup`
+  `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test backup`
   exits 0.
-- Commit: `feat(ai-pace-rs): port backups and change log`
+- Commit: `feat(ai-pace-rust): port backups and change log`
 
 ### `quota-snapshot`
 
 - Goal: fresh and stale quota readings are served from disk, and a background
   thread refreshes them.
-- Files: `ai-pace-rs/src/snapshot.rs`, `ai-pace-rs/tests/snapshot.rs`.
+- Files: `ai-pace-rust/src/snapshot.rs`, `ai-pace-rust/tests/snapshot.rs`.
   Forbidden: every other path.
 - Contract: `quota-snapshot.json` in `paths.state_dir` holds
   `{"fetched_at": <unix seconds>, "payload": <quota-axi output>}` and is
@@ -1033,15 +1033,15 @@ already declares `backup` and `snapshot`. Each is one worker.
   old is `Stale`; a script that exits 1 gives `Err` and leaves the old file;
   `quota_file` set skips the script.
 - Done-check (unverified):
-  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test snapshot`
+  `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test snapshot`
   exits 0.
-- Commit: `feat(ai-pace-rs): add the quota snapshot cache`
+- Commit: `feat(ai-pace-rust): add the quota snapshot cache`
 
 ### `args`
 
 - Goal: the flag parser accepts and rejects exactly what Python argparse does,
   with the same exit code and message shape.
-- Files: `ai-pace-rs/src/args.rs`, `ai-pace-rs/tests/args.rs`. Forbidden:
+- Files: `ai-pace-rust/src/args.rs`, `ai-pace-rust/tests/args.rs`. Forbidden:
   every other path.
 - Contract: finish `src/args.rs` from the `scaffold` card.
   `pub fn parse(argv: &[String]) -> Result<Args, ArgError>`,
@@ -1050,9 +1050,9 @@ already declares `backup` and `snapshot`. Each is one worker.
   `$HOME/.local/state/ai-pace/usage-history.json`; `--kimi-bench` aliases
   `--model-bench`. Errors: `--watch` with `--once`; `--mobile` with `--wide`;
   a non-positive or non-numeric `--watch` value; a missing value; an unknown
-  flag. Each message starts `ai-pace-rs: error:` and the caller exits 2.
+  flag. Each message starts `ai-pace-rust: error:` and the caller exits 2.
   `help()` is the Python docstring flag list with `ai-pace` replaced by
-  `ai-pace-rs` and `[SECONDS]` described as `default 1s`.
+  `ai-pace-rust` and `[SECONDS]` described as `default 1s`.
 - Steps: run `python3 dot_local/bin/executable_ai-pace --watch 0`,
   `--mobile --wide`, `--watch --once`, `--bogus`, `--model` with no value;
   copy each stderr message's shape into the tests; then port
@@ -1061,9 +1061,9 @@ already declares `backup` and `snapshot`. Each is one worker.
   table-driven test covers every flag, both aliases, both bare defaults, the
   five errors, and `help()`.
 - Done-check (unverified):
-  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test args`
+  `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test args`
   exits 0.
-- Commit: `feat(ai-pace-rs): finish the flag parser`
+- Commit: `feat(ai-pace-rust): finish the flag parser`
 
 ## Cards added 2026-12-22 19:15: follow-ups that can run beside `wire`
 
@@ -1074,11 +1074,11 @@ None of these touch `src/main.rs`, `tests/golden_cli.rs`, `src/watch.rs`,
 
 - Goal: `src/render.rs` becomes a module directory with every file under 1000
   lines and no behavior change.
-- Files: `ai-pace-rs/src/render.rs` moved to `ai-pace-rs/src/render/mod.rs`, new
-  files under `ai-pace-rs/src/render/`. Forbidden: everything else;
+- Files: `ai-pace-rust/src/render.rs` moved to `ai-pace-rust/src/render/mod.rs`, new
+  files under `ai-pace-rust/src/render/`. Forbidden: everything else;
   `src/lib.rs` must not change.
 - Contract: every public path stays, checked with
-  `grep -n '^pub ' ai-pace-rs/src/render.rs` before the move. Row assembly
+  `grep -n '^pub ' ai-pace-rust/src/render.rs` before the move. Row assembly
   (`assemble_rows`, `detail_lines`, `Assembled`, lane and window helpers) goes
   to `src/render/rows.rs`, text helpers (`abbrev_ds`, `strip_ansi`, wrapping)
   to `src/render/text.rs`, colors and painting to `src/render/style.rs`. Moved
@@ -1086,73 +1086,73 @@ None of these touch `src/main.rs`, `tests/golden_cli.rs`, `src/watch.rs`,
   submodules and imports what it uses.
 - RED then GREEN: RED: after the `git mv`, before imports are fixed, the crate
   fails to compile. GREEN: `golden_render` checks 896 cases, `golden_mobile`
-  and `golden_state` pass, and `wc -l ai-pace-rs/src/render/*.rs` shows no file
+  and `golden_state` pass, and `wc -l ai-pace-rust/src/render/*.rs` shows no file
   at 1000 lines or more.
 - Done-check (unverified):
-  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_render --test golden_mobile && test -z "$(wc -l ai-pace-rs/src/render/*.rs | awk '$1 >= 1000 && $2 != "total"')"`
+  `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_render --test golden_mobile && test -z "$(wc -l ai-pace-rust/src/render/*.rs | awk '$1 >= 1000 && $2 != "total"')"`
   exits 0.
-- Commit: `refactor(ai-pace-rs): split the table renderer into a module directory`
+- Commit: `refactor(ai-pace-rust): split the table renderer into a module directory`
 
 ### `split-mobile`
 
 - Goal: `src/mobile.rs` becomes a module directory with every file under 1000
   lines and no behavior change.
-- Files: `ai-pace-rs/src/mobile.rs` moved to `ai-pace-rs/src/mobile/mod.rs`, new
-  files under `ai-pace-rs/src/mobile/`. Forbidden: everything else;
+- Files: `ai-pace-rust/src/mobile.rs` moved to `ai-pace-rust/src/mobile/mod.rs`, new
+  files under `ai-pace-rust/src/mobile/`. Forbidden: everything else;
   `src/lib.rs` must not change.
 - Contract: every public path stays. Wrapping (`wrap_text`, `wrap_tokens`) goes
   to `src/mobile/wrap.rs`, row assembly and card helpers to
   `src/mobile/cards.rs`. Moved items are `pub(super)` unless already `pub`.
 - RED then GREEN: RED: compile failure after the `git mv`. GREEN:
   `golden_mobile` passes 392 cases and `golden_render` checks 896; no file in
-  `ai-pace-rs/src/mobile/` reaches 1000 lines.
+  `ai-pace-rust/src/mobile/` reaches 1000 lines.
 - Done-check (unverified):
-  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_mobile --test golden_render && test -z "$(wc -l ai-pace-rs/src/mobile/*.rs | awk '$1 >= 1000 && $2 != "total"')"`
+  `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_mobile --test golden_render && test -z "$(wc -l ai-pace-rust/src/mobile/*.rs | awk '$1 >= 1000 && $2 != "total"')"`
   exits 0.
-- Commit: `refactor(ai-pace-rs): split the mobile renderer into a module directory`
+- Commit: `refactor(ai-pace-rust): split the mobile renderer into a module directory`
 
 ### `split-bench`
 
 - Goal: `src/bench.rs` becomes a module directory with every file under 1000
   lines and no behavior change.
-- Files: `ai-pace-rs/src/bench.rs` moved to `ai-pace-rs/src/bench/mod.rs`, new
-  files under `ai-pace-rs/src/bench/`. Forbidden: everything else;
+- Files: `ai-pace-rust/src/bench.rs` moved to `ai-pace-rust/src/bench/mod.rs`, new
+  files under `ai-pace-rust/src/bench/`. Forbidden: everything else;
   `src/lib.rs` must not change.
-- Contract: `ai_pace_rs::bench::build_kimi_bench` and
-  `ai_pace_rs::bench::render_kimi` keep their names and signatures; they are
+- Contract: `ai_pace_rust::bench::build_kimi_bench` and
+  `ai_pace_rust::bench::render_kimi` keep their names and signatures; they are
   called from `src/build.rs`, `src/render.rs` and `src/mobile.rs`, which you do
   not edit. `render_kimi` and its helpers go to `src/bench/render.rs`; the
   model-bench build stays in `mod.rs`.
 - RED then GREEN: RED: compile failure after the `git mv`. GREEN: `golden_state`
-  passes 28 cases, `golden_render` checks 896; no file in `ai-pace-rs/src/bench/`
+  passes 28 cases, `golden_render` checks 896; no file in `ai-pace-rust/src/bench/`
   reaches 1000 lines.
 - Done-check (unverified):
-  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_state --test golden_render && test -z "$(wc -l ai-pace-rs/src/bench/*.rs | awk '$1 >= 1000 && $2 != "total"')"`
+  `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_state --test golden_render && test -z "$(wc -l ai-pace-rust/src/bench/*.rs | awk '$1 >= 1000 && $2 != "total"')"`
   exits 0.
-- Commit: `refactor(ai-pace-rs): split the model bench into a module directory`
+- Commit: `refactor(ai-pace-rust): split the model bench into a module directory`
 
 ### `backup-accessors`
 
 - Goal: one place derives the backup and history paths.
-- Files: `ai-pace-rs/src/backup.rs`, `ai-pace-rs/src/history.rs`. Forbidden:
+- Files: `ai-pace-rust/src/backup.rs`, `ai-pace-rust/src/history.rs`. Forbidden:
   everything else.
 - Contract: `pub fn backup_dir(paths: &Paths) -> std::path::PathBuf` and
   `pub fn history_file(paths: &Paths) -> std::path::PathBuf` in `backup.rs`;
   every function in `backup.rs` uses them; `history.rs` calls them and no
   longer builds those paths itself.
-- RED then GREEN: RED: `grep -c '"backups"' ai-pace-rs/src/history.rs` is above
+- RED then GREEN: RED: `grep -c '"backups"' ai-pace-rust/src/history.rs` is above
   zero. GREEN: it is zero and `backup` and `golden_history` pass.
 - Done-check (unverified):
-  `test "$(grep -c '"backups"' ai-pace-rs/src/history.rs)" -eq 0 && cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test backup --test golden_history`
+  `test "$(grep -c '"backups"' ai-pace-rust/src/history.rs)" -eq 0 && cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test backup --test golden_history`
   exits 0.
-- Commit: `refactor(ai-pace-rs): derive backup paths in one place`
+- Commit: `refactor(ai-pace-rust): derive backup paths in one place`
 
 ### `free-quota-rows`
 
 - Goal: `detect_free_quota` computes from cached rows like every other loader.
-- Files: `ai-pace-rs/src/types.rs`, `ai-pace-rs/src/usage.rs`,
-  `ai-pace-rs/src/cache.rs`, `ai-pace-rs/src/quota.rs`,
-  `ai-pace-rs/tests/cache.rs`, `ai-pace-rs/tests/golden_quota.rs`. Forbidden:
+- Files: `ai-pace-rust/src/types.rs`, `ai-pace-rust/src/usage.rs`,
+  `ai-pace-rust/src/cache.rs`, `ai-pace-rust/src/quota.rs`,
+  `ai-pace-rust/tests/cache.rs`, `ai-pace-rust/tests/golden_quota.rs`. Forbidden:
   everything else.
 - Contract: `UsageRow` gains `finish: Option<String>` and `error: String` (the
   raw `data.error` text, empty when absent). `read_rows` returns every row
@@ -1166,36 +1166,36 @@ None of these touch `src/main.rs`, `tests/golden_cli.rs`, `src/watch.rs`,
   `detect_free_quota(now, Some(db))`. GREEN: they are equal on every fixture
   database, and every golden suite is green.
 - Done-check (unverified):
-  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_quota --test golden_usage --test cache --test types_roundtrip`
+  `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_quota --test golden_usage --test cache --test types_roundtrip`
   exits 0.
-- Commit: `feat(ai-pace-rs): compute free-flash quota from cached rows`
+- Commit: `feat(ai-pace-rust): compute free-flash quota from cached rows`
 
-### `docs-ai-pace-rs`
+### `docs-ai-pace-rust`
 
-- Goal: `docs/ai-pace-rs.md` describes the system as built, not as planned.
-- Files: `docs/ai-pace-rs.md` only. Forbidden: everything else.
+- Goal: `docs/ai-pace-rust.md` describes the system as built, not as planned.
+- Files: `docs/ai-pace-rust.md` only. Forbidden: everything else.
 - Contract: the first paragraph after the title is a plain-language overview.
   Sections, each checked against the code it names: build and install;
   benchmark and budgets; how a frame is built (refresher thread every 30 s with
   `quota-axi --json --max-age 30s`, then `cache::refresh_all`, the `_from_rows`
-  loaders, `build`, `render`); cache layout under `~/.cache/ai-pace-rs/`; the
-  `AI_PACE_RS_*` seams as a table with defaults from `src/paths.rs`; the
+  loaders, `build`, `render`); cache layout under `~/.cache/ai-pace-rust/`; the
+  `AI_PACE_RUST_*` seams as a table with defaults from `src/paths.rs`; the
   write-flag guard; known gaps; the Python baseline pin with `gen.py --check`
   and `gen.py --write`. Read `src/paths.rs`, `src/cache.rs`, `src/snapshot.rs`
   and `src/claude.rs` for the names. List only flags that appear in the help
   text of `src/args.rs`. For behavior that lives in the not-yet-merged `wire`
-  card, link to `plans/ai-pace-rs.md` instead of describing it.
+  card, link to `plans/ai-pace-rust.md` instead of describing it.
 - Done-check (unverified):
-  `test $(grep -c '^## ' docs/ai-pace-rs.md) -ge 7 && grep -q 'AI_PACE_RS_HOME' docs/ai-pace-rs.md && grep -q 'usage-cache.json' docs/ai-pace-rs.md && grep -q 'max-age 30s' docs/ai-pace-rs.md`
+  `test $(grep -c '^## ' docs/ai-pace-rust.md) -ge 7 && grep -q 'AI_PACE_RUST_HOME' docs/ai-pace-rust.md && grep -q 'usage-cache.json' docs/ai-pace-rust.md && grep -q 'max-age 30s' docs/ai-pace-rust.md`
   exits 0.
-- Commit: `docs(ai-pace-rs): describe the caches, seams and frame path`
+- Commit: `docs(ai-pace-rust): describe the caches, seams and frame path`
 
 ## Checklist
 
 - [x] Record `git status --short` and the sha256 of the three Python sources
       and `tests/test_ai_pace_*.py` in this plan: see Verification evidence.
-- [x] Commit this plan and `prompts/ai-pace-rs.md` with subject
-      `docs(plan): add ai-pace-rs`, then push: `bc49651b`, pushed.
+- [x] Commit this plan and `prompts/ai-pace-rust.md` with subject
+      `docs(plan): add ai-pace-rust`, then push: `bc49651b`, pushed.
 - [x] Wave 1: `scaffold`.
 - [x] Wave 2a: `width` merged.
 - [x] Wave 2b, 10 workers in total (the user's explicit cap, 2026-12-22
@@ -1224,9 +1224,9 @@ None of these touch `src/main.rs`, `tests/golden_cli.rs`, `src/watch.rs`,
 | Timing under load (load average 49 today). | The bench prints load; budgets are asserted anyway because the Rust path does no heavy work. |
 | Benchmarks run Python commands that write live Python state. | Same writes the running dashboards make every 5 s; stated in the script header. |
 | Two pre-existing Python test failures on the dirty tree. | Not this plan's work. Recorded as baseline; do not fix or stage. |
-| Rust binary stays uninstalled after a reboot of the repo checkout. | `executable_ai-pace-rs-build` is idempotent; rerun it. |
+| Rust binary stays uninstalled after a reboot of the repo checkout. | `executable_ai-pace-rust-build` is idempotent; rerun it. |
 
-Rollback: every card is one commit that adds files under `ai-pace-rs/`,
+Rollback: every card is one commit that adds files under `ai-pace-rust/`,
 `scripts/`, and docs. `git revert` of the range removes the port without
 touching production. Python state is never written by the Rust binary.
 
@@ -1245,10 +1245,10 @@ Automated, per card: the done-check in the card.
 
 Automated, at the end (run fresh and record output and exit status):
 
-    cargo test --release --manifest-path ai-pace-rs/Cargo.toml
-    python3 ai-pace-rs/tests/golden/gen.py --check
-    python3 ai-pace-rs/tests/golden/gen_write.py --check
-    scripts/executable_ai-pace-rs-build && scripts/executable_ai-pace-rs-bench --runs 10
+    cargo test --release --manifest-path ai-pace-rust/Cargo.toml
+    python3 ai-pace-rust/tests/golden/gen.py --check
+    python3 ai-pace-rust/tests/golden/gen_write.py --check
+    scripts/executable_ai-pace-rust-build && scripts/executable_ai-pace-rust-bench --runs 10
     sha256sum dot_local/bin/executable_ai-pace dot_local/bin/ai_pace_benchmark.py dot_local/bin/ai_pace_history.py tests/test_ai_pace_*.py
     python3 -m pytest tests/test_ai_pace_lanes.py tests/test_ai_pace_mobile.py -q
 
@@ -1257,12 +1257,12 @@ still report the same 2 pre-existing failures and no new one.
 
 Manual:
 
-- Run `ai-pace-rs` in a terminal 120 columns wide: the table appears within
+- Run `ai-pace-rust` in a terminal 120 columns wide: the table appears within
   1 s, countdowns tick every second, and no row is `No data` after 5 s.
 - Press Ctrl-C: the alternate screen closes and the shell prompt returns.
-- `ai-pace-rs --plain --once | diff - <(ai-pace --plain --once)` shows only
+- `ai-pace-rust --plain --once | diff - <(ai-pace --plain --once)` shows only
   time-of-day differences.
-- Confirm `ls -la ~/.cache/ai-pace/` mtimes do not change while `ai-pace-rs`
+- Confirm `ls -la ~/.cache/ai-pace/` mtimes do not change while `ai-pace-rust`
   runs with Python dashboards stopped.
 
 ## Verification evidence
@@ -1283,50 +1283,50 @@ under Current context). Another session keeps editing ai-pace, so
 
 | Card | Commit | Done-check | Result |
 | --- | --- | --- | --- |
-| `scaffold` | `9a920fc2` | `cargo build --release ... && ai-pace-rs --version && test -z "$(git status --short ai-pace-rs \| grep target)"` | exit 0, `ai-pace-rs 0.1.0`; orchestrator rerun; `cargo test --release` 3 passed |
-| `width` | `bacf1379` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test width` | exit 0, 5 passed; orchestrator rerun |
-| `golden-gen-write` | `808cde53` | `python3 ai-pace-rs/tests/golden/gen_write.py --check && test $(wc -l < .../write_cases.jsonl) -eq 8` | exit 0, 8 cases match; orchestrator rerun after rebase |
-| `term` | `00a87ce5` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test term` | exit 0, 4 passed; orchestrator rerun; port matches Python `shutil.get_terminal_size(fallback=(120, 24))` precedence |
-| `parity-util` | `ab22277a` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test parity_util` | exit 0, 12 passed; orchestrator rerun |
-| `quota-snapshot` | `74cdd94c` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test snapshot` | exit 0, 9 passed; orchestrator rerun |
-| `watch-loop` | `29ad49e3` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test watch` | exit 0, 7 passed; orchestrator rerun |
-| `backup` | `ad561367` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test backup` | exit 0, 6 passed; orchestrator rerun |
-| `args` | `7f1272a9` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test args` | exit 0, 12 passed; orchestrator rerun; argparse error texts copied from Python stderr |
-| `types` | `6c0341ae` (retry) | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test types_roundtrip` | exit 0, 2 passed over 28 golden states after the retry; first run failed on a nullable field |
-| `bench` | `434cbe5c` | `scripts/executable_ai-pace-rs-build && scripts/executable_ai-pace-rs-bench --runs 10` | merged; done-check pending `wire`, by design |
+| `scaffold` | `9a920fc2` | `cargo build --release ... && ai-pace-rust --version && test -z "$(git status --short ai-pace-rust \| grep target)"` | exit 0, `ai-pace-rust 0.1.0`; orchestrator rerun; `cargo test --release` 3 passed |
+| `width` | `bacf1379` | `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test width` | exit 0, 5 passed; orchestrator rerun |
+| `golden-gen-write` | `808cde53` | `python3 ai-pace-rust/tests/golden/gen_write.py --check && test $(wc -l < .../write_cases.jsonl) -eq 8` | exit 0, 8 cases match; orchestrator rerun after rebase |
+| `term` | `00a87ce5` | `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test term` | exit 0, 4 passed; orchestrator rerun; port matches Python `shutil.get_terminal_size(fallback=(120, 24))` precedence |
+| `parity-util` | `ab22277a` | `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test parity_util` | exit 0, 12 passed; orchestrator rerun |
+| `quota-snapshot` | `74cdd94c` | `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test snapshot` | exit 0, 9 passed; orchestrator rerun |
+| `watch-loop` | `29ad49e3` | `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test watch` | exit 0, 7 passed; orchestrator rerun |
+| `backup` | `ad561367` | `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test backup` | exit 0, 6 passed; orchestrator rerun |
+| `args` | `7f1272a9` | `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test args` | exit 0, 12 passed; orchestrator rerun; argparse error texts copied from Python stderr |
+| `types` | `6c0341ae` (retry) | `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test types_roundtrip` | exit 0, 2 passed over 28 golden states after the retry; first run failed on a nullable field |
+| `bench` | `434cbe5c` | `scripts/executable_ai-pace-rust-build && scripts/executable_ai-pace-rust-bench --runs 10` | merged; done-check pending `wire`, by design |
 | fixture refresh | `25327943` | `gen.py --check`, `gen_write.py --check` | exit 0; Python `66702ec4` moved 228 of 952 render cases (wide-table heat scale), no other file |
-| `context` | `5184d776` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_context` | exit 0, 3 passed over 28 state cases; orchestrator rerun after rebase |
-| `usage-claude` | `ddbfc399` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_claude --test claude_cache` | exit 0, 1 + 5 passed; orchestrator rerun after rebase |
-| `usage-opencode` | `7bbb59a3` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_usage --test cache` | exit 0, 2 golden + 6 cache tests; orchestrator rerun after rebase. Known gaps: a SQLite read error returns no rows instead of Python's `error` string; `opendesign_spend` falls back to `tokens.cost` |
-| `quota` | `043c2f17` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_quota` | exit 0, 3 passed; orchestrator rerun after rebase. Deviation: `detect_free_quota` queries SQLite directly (as Python does) instead of taking cached rows; it must run only in the refresher thread. Follow-up: feed it `cache::refresh` rows |
-| `pace-core` | `5511db85` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_pace` | exit 0, 2 passed (22 helpers, 42 checks); orchestrator rerun after rebase |
-| `revert-history` | `66be0fc5` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_history` | exit 0, 5 passed incl. a differential test against Python `build_usage_history`; orchestrator rerun after rebase. `load_quota_payload` has no 60 s timeout; `wire` routes it through `snapshot` |
-| `render-table` | `3af284a6` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_render` | exit 0 with 340 cases byte-exact; 440 mobile and 116 debug cases skipped by a guard while `mobile.rs` and `bench.rs` are stubs. Known gap: `detail_lines` has no fixture at 160 columns |
-| `apply` | `44e031e3` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_write` | exit 0, 5 passed (W1, W4, W5, W6); orchestrator rerun after rebase. `sync_if_due` takes a `&dyn Fn(&Value) -> State` builder; `wire` passes `build` |
-| `usage-rows` | `ac55900b` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_usage --test cache --test golden_quota` | exit 0, 2 + 8 + 3 passed; orchestrator rerun after rebase. Deviation: `detect_free_quota` stays database-direct because `UsageRow` has no `finish` or `error`; it runs only in the refresher thread |
-| `render-mobile` | `2c9e2f00` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_mobile` | exit 0, 392 mobile cases, 0 mismatches; orchestrator rerun after rebase |
-| wiring (orchestrator) | `c67a60d3` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_render` | narrow branch of `render` now calls `mobile::render_mobile`: 560 checked, 336 debug cases wait for `bench::render_kimi` |
-| `build` | `b0b28740` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_state` | exit 0, 28 golden states; orchestrator rerun after rebase. Python float `//` needed CPython `fmod` emulation |
-| wiring (orchestrator) | `6bf34d92` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_render` | debug branch calls `bench::render_kimi` in `render_wide` and `render_mobile`: 896 checked, 0 blocked |
-| test fix (orchestrator) | `7fe5cd7c` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test term` | 5 passed five runs in a row. The old test swapped fd 1 under the harness capture and panicked in libtest about one run in three |
-| `kimi-cost` | `5076b1aa` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test cache --test golden_usage` | exit 0, 10 + 2 passed; orchestrator rerun after rebase, `golden_render` green beside it. Cache schema is 2, so an older cache rebuilds once |
-| `wire` (orchestrator) | `8c16195d` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml && python3 ai-pace-rs/tests/golden/gen.py --check` | rerun after rebase onto `8dcff9fd`/sibling commits: exit 0, 25 suites ok (golden_cli 20 cases), golden files match |
-| `free-quota-rows` | `acd1fe1f` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_quota --test golden_usage --test cache --test types_roundtrip` | exit 0 after rebase, 10 + 4 + 2 + 2 passed; full suite green in worker; cache schema 3; `detect_free_quota` uses `query_rows` so unreadable-DB errors keep their class; `tokens_present` and `finish`/`error` added to `UsageRow`; residual no-fixture gaps: `hits_24h` tests `model != "?/?"`, numeric-string `intish` |
-| `backup-accessors` | `16dd20b3` | `test "$(grep -c '"backups"' ai-pace-rs/src/history.rs)" -eq 0 && cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test backup --test golden_history` | exit 0, 6 + 5 passed; orchestrator rerun after rebase |
-| `split-mobile` | `fa391710` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_mobile --test golden_render --test golden_state` | exit 0 after rebase, 1 + 1 + 1 passed; `src/mobile.rs` split into `mod.rs` 461, `cards.rs` 771, `wrap.rs` 206; line gate clear; worker tried `git push -u` against card rules, push job killed before transfer, orchestrator merged |
-| `split-bench` | `bdc30cc6` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_state --test golden_render` | exit 0 after rebase, 1 + 1 passed; `src/bench.rs` moved to `src/bench/mod.rs` 676 lines + `src/bench/render.rs` 414; orchestrator rerun |
-| `split-render` | `cc7f42e7` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_render --test golden_mobile --test golden_state` | exit 0 after rebase onto `8af10474`, 1 + 1 + 1 passed; `src/render.rs` split into `mod.rs` 323, `rows.rs` 746, `style.rs` 239, `text.rs` 269; sibling `8af10474` pace-headroom colour change reapplied inside `style.rs`/`mod.rs`; `gen.py --check` passes |
-| `golden-gen-read` | `9bf615e8` | `python3 ai-pace-rs/tests/golden/gen.py --check` | exit 0, `golden files match`; 28 state, 952 render, 30 usage, 20 cli, 2 watch cases; largest file 2.66 MB |
-| `wire` | `aa370ceb` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml && python3 ai-pace-rs/tests/golden/gen.py --check` | exit 0, 25 suites `ok` (20 CLI cases in 1 test), `golden files match`; orchestrator rerun after rebase. `--json` matches Python bytes through a main.rs shim that restores `pace.burnMultiple` integers and Python key order; a follow-up can move that into `types` serialization. Live watch persists state and re-applies context per frame like Python; the write paths have no CLI golden case |
-| cache hot path (2026-12-23) | `0007cd00` | `scripts/executable_ai-pace-rs-bench --runs 10` | exit 0, all budgets met at load 2.68 on 12 cores: A1 43.5 ms, A2 44.2 ms, A4 44.8 ms, A3 first frame 1.0 ms with 5 frames and snapshot, A4F 3 frames in 3 s, A5 `cargo test --release` green; one-shot and watch use the shared usage cache, `usage-cache.bin` mirror, row-based free-Flash verdict, directory-mtime Claude cache and async watch refresher; `watch_dashboard` exits 130 only on SIGINT and 0 otherwise; added cache mirror invalidation test |
+| `context` | `5184d776` | `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_context` | exit 0, 3 passed over 28 state cases; orchestrator rerun after rebase |
+| `usage-claude` | `ddbfc399` | `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_claude --test claude_cache` | exit 0, 1 + 5 passed; orchestrator rerun after rebase |
+| `usage-opencode` | `7bbb59a3` | `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_usage --test cache` | exit 0, 2 golden + 6 cache tests; orchestrator rerun after rebase. Known gaps: a SQLite read error returns no rows instead of Python's `error` string; `opendesign_spend` falls back to `tokens.cost` |
+| `quota` | `043c2f17` | `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_quota` | exit 0, 3 passed; orchestrator rerun after rebase. Deviation: `detect_free_quota` queries SQLite directly (as Python does) instead of taking cached rows; it must run only in the refresher thread. Follow-up: feed it `cache::refresh` rows |
+| `pace-core` | `5511db85` | `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_pace` | exit 0, 2 passed (22 helpers, 42 checks); orchestrator rerun after rebase |
+| `revert-history` | `66be0fc5` | `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_history` | exit 0, 5 passed incl. a differential test against Python `build_usage_history`; orchestrator rerun after rebase. `load_quota_payload` has no 60 s timeout; `wire` routes it through `snapshot` |
+| `render-table` | `3af284a6` | `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_render` | exit 0 with 340 cases byte-exact; 440 mobile and 116 debug cases skipped by a guard while `mobile.rs` and `bench.rs` are stubs. Known gap: `detail_lines` has no fixture at 160 columns |
+| `apply` | `44e031e3` | `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_write` | exit 0, 5 passed (W1, W4, W5, W6); orchestrator rerun after rebase. `sync_if_due` takes a `&dyn Fn(&Value) -> State` builder; `wire` passes `build` |
+| `usage-rows` | `ac55900b` | `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_usage --test cache --test golden_quota` | exit 0, 2 + 8 + 3 passed; orchestrator rerun after rebase. Deviation: `detect_free_quota` stays database-direct because `UsageRow` has no `finish` or `error`; it runs only in the refresher thread |
+| `render-mobile` | `2c9e2f00` | `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_mobile` | exit 0, 392 mobile cases, 0 mismatches; orchestrator rerun after rebase |
+| wiring (orchestrator) | `c67a60d3` | `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_render` | narrow branch of `render` now calls `mobile::render_mobile`: 560 checked, 336 debug cases wait for `bench::render_kimi` |
+| `build` | `b0b28740` | `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_state` | exit 0, 28 golden states; orchestrator rerun after rebase. Python float `//` needed CPython `fmod` emulation |
+| wiring (orchestrator) | `6bf34d92` | `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_render` | debug branch calls `bench::render_kimi` in `render_wide` and `render_mobile`: 896 checked, 0 blocked |
+| test fix (orchestrator) | `7fe5cd7c` | `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test term` | 5 passed five runs in a row. The old test swapped fd 1 under the harness capture and panicked in libtest about one run in three |
+| `kimi-cost` | `5076b1aa` | `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test cache --test golden_usage` | exit 0, 10 + 2 passed; orchestrator rerun after rebase, `golden_render` green beside it. Cache schema is 2, so an older cache rebuilds once |
+| `wire` (orchestrator) | `8c16195d` | `cargo test --release --manifest-path ai-pace-rust/Cargo.toml && python3 ai-pace-rust/tests/golden/gen.py --check` | rerun after rebase onto `8dcff9fd`/sibling commits: exit 0, 25 suites ok (golden_cli 20 cases), golden files match |
+| `free-quota-rows` | `acd1fe1f` | `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_quota --test golden_usage --test cache --test types_roundtrip` | exit 0 after rebase, 10 + 4 + 2 + 2 passed; full suite green in worker; cache schema 3; `detect_free_quota` uses `query_rows` so unreadable-DB errors keep their class; `tokens_present` and `finish`/`error` added to `UsageRow`; residual no-fixture gaps: `hits_24h` tests `model != "?/?"`, numeric-string `intish` |
+| `backup-accessors` | `16dd20b3` | `test "$(grep -c '"backups"' ai-pace-rust/src/history.rs)" -eq 0 && cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test backup --test golden_history` | exit 0, 6 + 5 passed; orchestrator rerun after rebase |
+| `split-mobile` | `fa391710` | `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_mobile --test golden_render --test golden_state` | exit 0 after rebase, 1 + 1 + 1 passed; `src/mobile.rs` split into `mod.rs` 461, `cards.rs` 771, `wrap.rs` 206; line gate clear; worker tried `git push -u` against card rules, push job killed before transfer, orchestrator merged |
+| `split-bench` | `bdc30cc6` | `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_state --test golden_render` | exit 0 after rebase, 1 + 1 passed; `src/bench.rs` moved to `src/bench/mod.rs` 676 lines + `src/bench/render.rs` 414; orchestrator rerun |
+| `split-render` | `cc7f42e7` | `cargo test --release --manifest-path ai-pace-rust/Cargo.toml --test golden_render --test golden_mobile --test golden_state` | exit 0 after rebase onto `8af10474`, 1 + 1 + 1 passed; `src/render.rs` split into `mod.rs` 323, `rows.rs` 746, `style.rs` 239, `text.rs` 269; sibling `8af10474` pace-headroom colour change reapplied inside `style.rs`/`mod.rs`; `gen.py --check` passes |
+| `golden-gen-read` | `9bf615e8` | `python3 ai-pace-rust/tests/golden/gen.py --check` | exit 0, `golden files match`; 28 state, 952 render, 30 usage, 20 cli, 2 watch cases; largest file 2.66 MB |
+| `wire` | `aa370ceb` | `cargo test --release --manifest-path ai-pace-rust/Cargo.toml && python3 ai-pace-rust/tests/golden/gen.py --check` | exit 0, 25 suites `ok` (20 CLI cases in 1 test), `golden files match`; orchestrator rerun after rebase. `--json` matches Python bytes through a main.rs shim that restores `pace.burnMultiple` integers and Python key order; a follow-up can move that into `types` serialization. Live watch persists state and re-applies context per frame like Python; the write paths have no CLI golden case |
+| cache hot path (2026-12-23) | `0007cd00` | `scripts/executable_ai-pace-rust-bench --runs 10` | exit 0, all budgets met at load 2.68 on 12 cores: A1 43.5 ms, A2 44.2 ms, A4 44.8 ms, A3 first frame 1.0 ms with 5 frames and snapshot, A4F 3 frames in 3 s, A5 `cargo test --release` green; one-shot and watch use the shared usage cache, `usage-cache.bin` mirror, row-based free-Flash verdict, directory-mtime Claude cache and async watch refresher; `watch_dashboard` exits 130 only on SIGINT and 0 otherwise; added cache mirror invalidation test |
 | DeepSeek limits (2026-12-23) | `c8e054a2` | `python3 dot_agents/skills/postmortem-memory-fix/scripts/postmortem_memory.py check --postmortem docs/postmortem/2026-12-23-opencode-deepseek-flash-limit-compaction-loop.md` | exit 0, empty errors/changed/unregistered_aliases/missing_sources; raised `opencode-go/deepseek-v4.1-flash` and `opendesign/deepseek-v4.1-flash*` to 1000000/616000/384000 and free Flash to 200000/168000/32000 from OpenCode v2.6.7 source and models.dev; repo and live config matched; exact `{env:OPENDESIGN_API_KEY}` credential approval appended to `scripts/privacy_gate_approvals.json` |
 
 ## Final verification (2026-12-23, commits `c8e054a2` and `0007cd00`)
 
-- `scripts/executable_ai-pace-rs-build` exit 0, installed `~/.local/bin/ai-pace-rs`.
-- `scripts/executable_ai-pace-rs-bench --runs 10 --plain` exit 0, all budgets met (A1 43.5 ms <= 60; A2 44.2 ms <= 600; A4 44.8 ms <= 50; A3 first frame 1.0 ms, 5 frames, snapshot written; A4F 3 frames; A5 cargo test green).
-- `cargo test --release --manifest-path ai-pace-rs/Cargo.toml` exit 0.
-- `python3 ai-pace-rs/tests/golden/gen.py --check` exit 0 (`golden files match`); `python3 ai-pace-rs/tests/golden/gen_write.py --check` exit 0 (8 cases match).
+- `scripts/executable_ai-pace-rust-build` exit 0, installed `~/.local/bin/ai-pace-rust`.
+- `scripts/executable_ai-pace-rust-bench --runs 10 --plain` exit 0, all budgets met (A1 43.5 ms <= 60; A2 44.2 ms <= 600; A4 44.8 ms <= 50; A3 first frame 1.0 ms, 5 frames, snapshot written; A4F 3 frames; A5 cargo test green).
+- `cargo test --release --manifest-path ai-pace-rust/Cargo.toml` exit 0.
+- `python3 ai-pace-rust/tests/golden/gen.py --check` exit 0 (`golden files match`); `python3 ai-pace-rust/tests/golden/gen_write.py --check` exit 0 (8 cases match).
 - `python3 -m pytest tests/test_ai_pace_lanes.py tests/test_ai_pace_mobile.py -q` exit 0 (123 passed, 8 subtests passed); Python sources were not modified by this work.
 - Live `~/.config/opencode/opencode.json` byte-matches `dot_config/opencode/opencode.json` after the DeepSeek limit change.
 - `python3 dot_agents/skills/postmortem-memory-fix/scripts/postmortem_memory.py check --postmortem ~/linux-config/docs/postmortem/2026-12-23-opencode-deepseek-flash-limit-compaction-loop.md` exit 0 with empty `errors`, `changed`, `unregistered_aliases` and `missing_sources`.
@@ -1340,7 +1340,7 @@ under Current context). Another session keeps editing ai-pace, so
   Rust snapshot reuses that idea at 60 s for one-shot callers.
 - `scaffold` worker notes for later cards: `--help` still says "default 5s"
   while bare `--watch` is 1.0 s (`wire` reconciles); `--help` is handled before
-  `args::parse`; tests that set `AI_PACE_RS_*` variables mutate process env and
+  `args::parse`; tests that set `AI_PACE_RUST_*` variables mutate process env and
   must serialize with a mutex like `tests/paths.rs` does.
 - 2026-12-22 18:12: known gap from `context`: `types::Warning` has only
   `text`; Python appends ` — <sub>` when a warning carries `sub`, and no golden
@@ -1361,6 +1361,6 @@ under Current context). Another session keeps editing ai-pace, so
 - [x] Every card has files, contract, done-check and commit.
 - [x] No sudo, network, publish or paid step exists in a card; worker launch
       needs user approval.
-- [x] `git ls-files --error-unmatch plans/ai-pace-rs.md` exits 0.
+- [x] `git ls-files --error-unmatch plans/ai-pace-rust.md` exits 0.
 - [x] Acceptance checks are runnable by someone other than the model.
 - [x] Every `{{CARD_ID}}` use has a value in the shard table.

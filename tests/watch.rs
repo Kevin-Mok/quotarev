@@ -4,7 +4,7 @@
 //! `watch_dashboard` reads `COLUMNS`, `LINES`, `NO_COLOR` and the shared
 //! `INTERRUPTED` flag, all process-global, so every test takes one mutex.
 
-use ai_pace_rs::watch::{watch_dashboard, INTERRUPTED};
+use ai_pace_rust::watch::{watch_dashboard, INTERRUPTED};
 use std::env;
 use std::sync::atomic::Ordering;
 use std::sync::Mutex;
