@@ -1173,8 +1173,7 @@ None of these touch `src/main.rs`, `tests/golden_cli.rs`, `src/watch.rs`,
 ### `docs-ai-pace-rs`
 
 - Goal: `docs/ai-pace-rs.md` describes the system as built, not as planned.
-- Files: `ai-pace-rs/docs/ai-pace-rs.md` at the repo path
-  `docs/ai-pace-rs.md` only. Forbidden: everything else.
+- Files: `docs/ai-pace-rs.md` only. Forbidden: everything else.
 - Contract: the first paragraph after the title is a plain-language overview.
   Sections, each checked against the code it names: build and install;
   benchmark and budgets; how a frame is built (refresher thread every 30 s with
