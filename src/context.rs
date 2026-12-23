@@ -4,7 +4,7 @@
 
 use serde_json::{json, Value};
 
-use crate::types::{FlashLimits, FreePool, State};
+use crate::types::State;
 
 /// Interactive daily-driver model.
 const OPENDESIGN_ECO: &str = "opendesign/deepseek-v4.1-flash-eco";
@@ -61,7 +61,7 @@ pub fn context_block(state: &State) -> String {
         "- Free Flash uses its own daily quota for explicit ocf launches; paid Go Flash uses its independent 5h/weekly/monthly quota for ocd.".to_string(),
         format!(
             "- Free pool: {}; paid Go Flash is fallback only.",
-            free_pool_line(&state.free_pool)
+            crate::pace::free_pool_line(&state.free_pool)
         ),
         "- Z.ai glm-5.4 low only when Toronto off-peak AND Z.ai 5h>30% AND weekly>15%.".to_string(),
         format!(
@@ -89,7 +89,7 @@ pub fn context_block(state: &State) -> String {
         lines.insert(at, format!("- Free ds-1214 guard disabled: {reason}."));
     }
     if let Some(limits) = &free_flash.limits {
-        let mut detail = free_flash_limits_summary(limits);
+        let mut detail = crate::pace::free_flash_limits_summary(Some(limits)).unwrap_or_default();
         if detail.is_empty() {
             detail = "limits unknown".to_string();
         }
@@ -225,126 +225,6 @@ fn shlex_quote(text: &str) -> String {
         return text.to_string();
     }
     format!("'{}'", text.replace('\'', "'\"'\"'"))
-}
-
-/// `free_pool_line` from the Python state helpers.
-fn free_pool_line(pool: &FreePool) -> String {
-    let head = match pool.status.as_str() {
-        "FREE" => "open".to_string(),
-        "EXHAUSTED" => format!(
-            "empty, resets in {}",
-            pool.resets_in.as_deref().unwrap_or("?")
-        ),
-        "BUFFER" => "buffer reached, using paid Go".to_string(),
-        _ => "disabled".to_string(),
-    };
-    let mut line = format!(
-        "{} ({} tok/24h, {} limit hits/24h)",
-        head,
-        fmt_tokens_short(pool.tokens_24h),
-        pool.hits_24h
-    );
-    if !pool.track.is_empty() {
-        line.push_str(&format!("; 24h track: {}", track_label(&pool.track)));
-    }
-    line
-}
-
-/// `TRACK_LABELS` from the Python state helpers.
-fn track_label(track: &str) -> &str {
-    match track {
-        "ON_TRACK" => "on track",
-        "BUFFER" => "buffer reached",
-        "UNKNOWN" => "unknown (no limit history yet)",
-        other => other,
-    }
-}
-
-/// `free_flash_limits_summary` from the Python state helpers.
-fn free_flash_limits_summary(limits: &FlashLimits) -> String {
-    let mut parts = Vec::new();
-    if let Some(context) = fmt_token_count(limits.context) {
-        parts.push(format!("{context} ctx"));
-    }
-    if let Some(output) = fmt_token_count(limits.output) {
-        parts.push(format!("{output} out"));
-    }
-    if parts.is_empty() {
-        "no published rate cap".to_string()
-    } else {
-        format!("{}; no published rate cap", parts.join(" / "))
-    }
-}
-
-/// `_fmt_token_count` from the Python state helpers: `%g` units, `None` for
-/// a missing (or non-int) value.
-fn fmt_token_count(value: Option<i64>) -> Option<String> {
-    let value = value?;
-    if value >= 1_000_000 && value % 1_000_000 == 0 {
-        return Some(format!("{}M", fmt_g(value as f64 / 1_000_000.0)));
-    }
-    if value >= 1000 {
-        return Some(format!("{}k", fmt_g(value as f64 / 1000.0)));
-    }
-    Some(value.to_string())
-}
-
-/// `_fmt_tokens_short` from the Python state helpers.
-fn fmt_tokens_short(value: i64) -> String {
-    if value >= 1_000_000 {
-        format!("{:.1}M", value as f64 / 1_000_000.0)
-    } else if value >= 1000 {
-        format!("{}k", value / 1000)
-    } else {
-        value.to_string()
-    }
-}
-
-/// Python's `%g`: six significant digits, trailing zeros stripped.
-fn fmt_g(value: f64) -> String {
-    if value == 0.0 {
-        return "0".to_string();
-    }
-    let mut exponent = 0i32;
-    let mut scaled = value.abs();
-    while scaled >= 10.0 {
-        scaled /= 10.0;
-        exponent += 1;
-    }
-    while scaled < 1.0 {
-        scaled *= 10.0;
-        exponent -= 1;
-    }
-    if exponent < -4 || exponent >= 6 {
-        let mut mantissa = value / 10f64.powi(exponent);
-        let mut digits = format!("{mantissa:.5}");
-        if digits.trim_start_matches('-').parse::<f64>().unwrap_or(0.0) >= 10.0 {
-            mantissa /= 10.0;
-            exponent += 1;
-            digits = format!("{mantissa:.5}");
-        }
-        let digits = strip_trailing_zeros(digits);
-        if exponent < 0 {
-            format!("{digits}e-{:02}", -exponent)
-        } else {
-            format!("{digits}e+{:02}", exponent)
-        }
-    } else {
-        let decimals = (5 - exponent).max(0) as usize;
-        strip_trailing_zeros(format!("{:.*}", decimals, value))
-    }
-}
-
-fn strip_trailing_zeros(mut text: String) -> String {
-    if text.contains('.') {
-        while text.ends_with('0') {
-            text.pop();
-        }
-        if text.ends_with('.') {
-            text.pop();
-        }
-    }
-    text
 }
 
 /// Applies one Python-style `re.sub` pass: scans left to right by byte offset,
