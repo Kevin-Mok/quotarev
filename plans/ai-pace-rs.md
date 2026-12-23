@@ -777,11 +777,9 @@ Cargo commands are marked unverified: nothing was built in Plan mode.
 > and `opendesign_spend_from_rows`, then overwrites `workload.kimi_spend` with
 > `kimi_all_time_from_map(&file.kimi_all_time)`. The refresher thread computes
 > `free_flash` with the database-direct `quota::free_flash_guard` every 30 s;
-> never use `detect_free_quota_from_rows` for a verdict. The narrow branch of
-> `render` already calls `crate::mobile::render_mobile`. Replace the remaining
-> `todo!()` in `src/render.rs` (`render_wide`, debug branch) with
-> `crate::bench::render_kimi`, then make the skip guard in
-> `tests/golden_render.rs` fail instead of skip; the target is 896 checked. You
+> never use `detect_free_quota_from_rows` for a verdict. Both renderers are
+> fully wired: `golden_render` checks all 896 cases and `golden_mobile` 392.
+> Leave `src/render.rs` and `tests/golden_render.rs` alone. You
 > may edit `src/render.rs` and `tests/golden_render.rs` for that only. Python
 > `render` has a `mobile` flag: `--mobile` calls `crate::mobile::render_mobile`
 > with `width or 44` directly. Route
@@ -1175,6 +1173,8 @@ under Current context). Another session keeps editing ai-pace, so
 | `render-mobile` | `2c9e2f00` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_mobile` | exit 0, 392 mobile cases, 0 mismatches; orchestrator rerun after rebase |
 | wiring (orchestrator) | `c67a60d3` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_render` | narrow branch of `render` now calls `mobile::render_mobile`: 560 checked, 336 debug cases wait for `bench::render_kimi` |
 | `build` | `b0b28740` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_state` | exit 0, 28 golden states; orchestrator rerun after rebase. Python float `//` needed CPython `fmod` emulation |
+| wiring (orchestrator) | `6bf34d92` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_render` | debug branch calls `bench::render_kimi` in `render_wide` and `render_mobile`: 896 checked, 0 blocked |
+| test fix (orchestrator) | `7fe5cd7c` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test term` | 5 passed five runs in a row. The old test swapped fd 1 under the harness capture and panicked in libtest about one run in three |
 | `golden-gen-read` | `9bf615e8` | `python3 ai-pace-rs/tests/golden/gen.py --check` | exit 0, `golden files match`; 28 state, 952 render, 30 usage, 20 cli, 2 watch cases; largest file 2.66 MB |
 
 ## Review notes
