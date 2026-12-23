@@ -121,6 +121,8 @@ const SCALE_STOPS: [(f64, &str); 4] = [
     (1.0, "green"),
 ];
 
+const PACE_GREEN_ROOM: f64 = 2.0;
+
 const DURATION_UNITS: [(char, f64); 3] = [('d', 24.0), ('h', 1.0), ('m', 1.0 / 60.0)];
 
 /// Table lookup on a `&[(&str, T)]`, standing in for the Python dicts.
@@ -545,6 +547,44 @@ fn style_rgb(style: &str) -> [f64; 3] {
     ]
 }
 
+/// Python `mix_style`: blend two palette styles; 0 keeps `style0`, 1 gives `style1`.
+fn mix_style(style0: &str, style1: &str, frac: f64) -> String {
+    let frac = frac.clamp(0.0, 1.0);
+    let rgb0 = style_rgb(style0);
+    let rgb1 = style_rgb(style1);
+    let channels: Vec<String> = (0..3)
+        .map(|channel| {
+            let mixed = rgb0[channel] + (rgb1[channel] - rgb0[channel]) * frac;
+            format!("{:.0}", mixed)
+        })
+        .collect();
+    format!("38;2;{};{};{}", channels[0], channels[1], channels[2])
+}
+
+/// Python `pace_cell_color`: colour a Pace cell by headroom, not raw rank.
+/// `push Nx` is spare capacity: hold (N <= 1x) is yellow and the gradient
+/// reaches full green by `push 2.0x`, so a lane's large multiples cannot
+/// turn an ordinary push red. Over-pace (`Nx fast`) stays red.
+fn pace_cell_color(text: &str, burn: Option<f64>) -> Option<String> {
+    if matches!(burn, Some(burn) if burn > 1.25) {
+        return Some("red".to_owned());
+    }
+    let lowered = text.to_lowercase();
+    if lowered.contains("full headroom") {
+        return Some("green".to_owned());
+    }
+    if lowered.contains("push") {
+        if let Some(room) = cell_x(text) {
+            return Some(mix_style(
+                "yellow",
+                "green",
+                (room - 1.0) / (PACE_GREEN_ROOM - 1.0),
+            ));
+        }
+    }
+    pace_color(burn).map(str::to_owned)
+}
+
 /// Python `scale_style`: a spreadsheet-style heat scale, highest value green.
 fn scale_style(
     value: Option<f64>,
@@ -569,18 +609,7 @@ fn scale_style(
             } else {
                 (pos - pos0) / span
             };
-            let rgb0 = style_rgb(style0);
-            let rgb1 = style_rgb(style1);
-            let channels: Vec<String> = (0..3)
-                .map(|channel| {
-                    let mixed = rgb0[channel] + (rgb1[channel] - rgb0[channel]) * frac;
-                    format!("{:.0}", mixed)
-                })
-                .collect();
-            return Some(format!(
-                "38;2;{};{};{}",
-                channels[0], channels[1], channels[2]
-            ));
+            return Some(mix_style(style0, style1, frac));
         }
     }
     Some(ansi_code("green").to_owned())
@@ -1341,12 +1370,6 @@ pub fn render_wide(
             .flat_map(|row| row.rate.iter().filter_map(|line| cell_pct(line)))
             .collect(),
     );
-    let (pace_lo, pace_hi) = span_of(
-        value_rows
-            .iter()
-            .flat_map(|row| row.pace.iter().filter_map(|line| cell_x(line)))
-            .collect(),
-    );
     let (reset_lo, reset_hi) = span_of(
         value_rows
             .iter()
@@ -1431,12 +1454,7 @@ pub fn render_wide(
                     match index {
                         3 => scale_style(cell_pct(text), left_lo, left_hi, Some(left_style)),
                         4 => scale_style(cell_duration_hours(text), reset_lo, reset_hi, None),
-                        5 => scale_style(
-                            cell_x(text),
-                            pace_lo,
-                            pace_hi,
-                            pace_color(burn.or(row.pace_burn)),
-                        ),
+                        5 => pace_cell_color(text, burn.or(row.pace_burn)),
                         6 => scale_style(cell_pct(text), burn_lo, burn_hi, pace_color(burn)),
                         7 => status_color.map(str::to_owned),
                         _ => None,
