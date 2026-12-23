@@ -1307,6 +1307,7 @@ under Current context). Another session keeps editing ai-pace, so
 | `split-bench` | `bdc30cc6` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_state --test golden_render` | exit 0 after rebase, 1 + 1 passed; `src/bench.rs` moved to `src/bench/mod.rs` 676 lines + `src/bench/render.rs` 414; orchestrator rerun |
 | `split-render` | `cc7f42e7` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_render --test golden_mobile --test golden_state` | exit 0 after rebase onto `8af10474`, 1 + 1 + 1 passed; `src/render.rs` split into `mod.rs` 323, `rows.rs` 746, `style.rs` 239, `text.rs` 269; sibling `8af10474` pace-headroom colour change reapplied inside `style.rs`/`mod.rs`; `gen.py --check` passes |
 | `golden-gen-read` | `9bf615e8` | `python3 ai-pace-rs/tests/golden/gen.py --check` | exit 0, `golden files match`; 28 state, 952 render, 30 usage, 20 cli, 2 watch cases; largest file 2.66 MB |
+| `wire` | `aa370ceb` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml && python3 ai-pace-rs/tests/golden/gen.py --check` | exit 0, 25 suites `ok` (20 CLI cases in 1 test), `golden files match`; orchestrator rerun after rebase. `--json` matches Python bytes through a main.rs shim that restores `pace.burnMultiple` integers and Python key order; a follow-up can move that into `types` serialization. Live watch persists state and re-applies context per frame like Python; the write paths have no CLI golden case |
 
 ## Review notes
 
