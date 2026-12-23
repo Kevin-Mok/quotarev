@@ -1301,6 +1301,7 @@ under Current context). Another session keeps editing ai-pace, so
 | wiring (orchestrator) | `6bf34d92` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_render` | debug branch calls `bench::render_kimi` in `render_wide` and `render_mobile`: 896 checked, 0 blocked |
 | test fix (orchestrator) | `7fe5cd7c` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test term` | 5 passed five runs in a row. The old test swapped fd 1 under the harness capture and panicked in libtest about one run in three |
 | `kimi-cost` | `5076b1aa` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test cache --test golden_usage` | exit 0, 10 + 2 passed; orchestrator rerun after rebase, `golden_render` green beside it. Cache schema is 2, so an older cache rebuilds once |
+| `backup-accessors` | `16dd20b3` | `test "$(grep -c '"backups"' ai-pace-rs/src/history.rs)" -eq 0 && cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test backup --test golden_history` | exit 0, 6 + 5 passed; orchestrator rerun after rebase |
 | `golden-gen-read` | `9bf615e8` | `python3 ai-pace-rs/tests/golden/gen.py --check` | exit 0, `golden files match`; 28 state, 952 render, 30 usage, 20 cli, 2 watch cases; largest file 2.66 MB |
 
 ## Review notes
