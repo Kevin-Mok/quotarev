@@ -1,76 +1,46 @@
-# ai-pace-rs swarm progress
+# ai-pace-rs progress
 
-Authoritative plan: `plans/ai-pace-rs.md` (1338 lines, cards + evidence rows).
-Worker prompt: `prompts/ai-pace-rs.md`. Launcher: `/tmp/opencode/swarm/run-card.sh <card>`.
+Status: completed 2026-12-23.
+Authoritative plan: `plans/ai-pace-rs.md`.
+Final plan/docs commit is the one containing this update; code commits are
+`c8e054a2` (DeepSeek limit fix + postmortem) and `0007cd00` (ai-pace-rs hot path).
 
 ## Goal
 
 Port Python `ai-pace` to a side-by-side Rust binary `ai-pace-rs` (read path and
-write flags), benchmark it against Python, and land it without modifying
-Python `dot_local/bin/executable_ai-pace`. Python `ai-pace` is a forbidden file
-in every card.
+write flags), benchmark it against Python, and land it without modifying Python
+`dot_local/bin/executable_ai-pace`.
 
-## State at 2026-12-22 19:31 (local `main` eb829d56)
+## Final state
 
-- All 26 non-`wire` original cards are merged; `backup-accessors` (follow-up)
-  merged at `16dd20b3` with its evidence row committed at `eb829d56` (19:22).
-  Full `cargo test --release` was green on the integrated tree at 19:04 (after
-  wiring `render_kimi` into both renderers and fixing the flaky `term` test).
-- Only original card left: `wire` (running since 19:05 in
-  `.worktrees/ai-pace-rs-wire`, log `/tmp/opencode/swarm/wire-190507.out`).
-  It owns `src/main.rs`, `tests/golden_cli.rs`, and dispatch for all commands.
-  At 19:29 it had created untracked `tests/golden_cli.rs`, no commit yet.
-- Six follow-up cards were added at 19:13 (`605e26c9`). Five were launched:
-  `split-render`, `split-mobile`, `split-bench`, `backup-accessors` (merged),
-  `free-quota-rows`. `docs-ai-pace-rs` is the sixth and is NOT launched; it
-  must wait for `wire`.
-- Local `main` is 36 commits ahead of `origin/main`. Another session's
-  `git push` (PID 3278639, privacy gate) is still running; my queued push job
-  (PID 2366943) waits for no `git push` and then pushes with SSH keepalive.
-  No ai-pace-rs commit is on origin yet.
-- Uncommitted in main checkout: `dot_config/opencode/opencode.json`,
-  `scripts/executable_media-screensaver`, and `dot_local/bin/executable_ai-pace`
-  (another session is editing the Python file); untracked `docs/command-code.md`,
-  `os`, `subprocess`, `sys`. All belong to other sessions; preserve them and
-  never stage/revert.
+- All 28 original and follow-up cards are merged; the `wire` CLI parity suite
+  and golden fixtures pass.
+- One-shot and watch frames now use the shared usage cache and row-based
+  free-Flash verdict; warm reads use the compact `usage-cache.bin` mirror and
+  skip cache rewrites when unchanged.
+- Watch refreshes quota/cache in a background thread, paints a loading frame
+  immediately on cold start, and exits 130 only on SIGINT.
+- Claude JSONL loading skips directory walks when recorded directory mtimes are
+  unchanged and age-guarded, while still detecting appends/rewrites/truncates.
+- A new cache test proves a stale binary mirror falls back to JSON when the
+  cache is externally changed or corrupted.
+- DeepSeek V4.1 Flash configured limits were raised from the 100k-ceiling config
+  to the real model window and documented in
+  `docs/postmortem/2026-12-23-opencode-deepseek-flash-limit-compaction-loop.md`.
 
-## Active worktrees
+## Verification
 
-| Card | Branch | Worktree | Output | Status 19:31 |
-| --- | --- | --- | --- | --- |
-| `wire` | `ai-pace-rs-wire` | `.worktrees/ai-pace-rs-wire` | `/tmp/opencode/swarm/wire-190507.out` | running, golden_cli.rs untracked |
-| `split-render` | `ai-pace-rs-split-render` | `.worktrees/ai-pace-rs-split-render` | `/tmp/opencode/swarm/split-render-191502.out` | running |
-| `split-mobile` | `ai-pace-rs-split-mobile` | `.worktrees/ai-pace-rs-split-mobile` | `/tmp/opencode/swarm/split-mobile-191522.out` | running |
-| `split-bench` | `ai-pace-rs-split-bench` | `.worktrees/ai-pace-rs-split-bench` | `/tmp/opencode/swarm/split-bench-191542.out` | running |
-| `backup-accessors` | merged `16dd20b3` | removed | `/tmp/opencode/swarm/backup-accessors-191602.out` | done, merged |
-| `free-quota-rows` | `ai-pace-rs-free-quota-rows` | `.worktrees/ai-pace-rs-free-quota-rows` | `/tmp/opencode/swarm/free-quota-rows-191622.out` | running |
+- `scripts/executable_ai-pace-rs-bench --runs 10 --plain`: exit 0, all budgets
+  met (A1 43.5 ms, A2 44.2 ms, A4 44.8 ms, A3 1.0 ms / 5 frames / snapshot,
+  A4F 3 frames, A5 green), load 2.68 on 12 cores.
+- `cargo test --release --manifest-path ai-pace-rs/Cargo.toml`: exit 0.
+- `gen.py --check` and `gen_write.py --check`: exit 0.
+- `pytest tests/test_ai_pace_lanes.py tests/test_ai_pace_mobile.py -q`: 123
+  passed, 8 subtests passed.
+- Repo and live `opencode.json` byte-match; postmortem ledger targeted check
+  exits 0 with no errors.
 
-## Recorded deviations and risks
+## Remaining work
 
-- Known gaps recorded in plan evidence rows: `UsageRow` currently lacks
-  `finish`/`error` so `detect_free_quota` reads SQLite directly in the
-  refresher thread (follow-up card `free-quota-rows`); `load_quota_payload`
-  has no 60 s timeout (`wire` routes it through snapshot); SQLite read errors
-  return no rows instead of Python's `error` string; `opendesign_spend` falls
-  back to `tokens.cost`; `detail_lines` unproven at 160 columns.
-- `wire` log shows a baseline-hash warning while reading the plan:
-  `dot_local/bin/executable_ai-pace changed after BASELINE was pinned`.
-  Confirm the Python file was not modified by any ai-pace-rs commit before
-  merging `wire`; the warning may come from an uncommitted edit by another
-  session.
-- Workers must not run `cargo fmt` over unowned files; revert unowned
-  reformat if it appears before committing.
-- `gen.py --check` only passes in a clean worktree; Python has other-session
-  uncommitted edits in some checkouts.
-- Push must wait for other `git push` and use
-  `GIT_SSH_COMMAND='ssh -o ServerAliveInterval=20 -o ServerAliveCountMax=120'`;
-  privacy gate takes minutes under load and exits 141 if the connection idles.
-
-## Next action
-
-Wait for the 6 background workers. For each completion: inspect output, rebase
-onto `main`, rerun its done-check in the worktree, `git merge --ff-only`, add
-the evidence row to `plans/ai-pace-rs.md`, commit, remove the worktree/branch,
-push via the fetch-rebase-push cycle. When `wire` merges, launch
-`docs-ai-pace-rs`, run `scripts/executable_ai-pace-rs-build` and
-`scripts/executable_ai-pace-rs-bench --runs 10`, then `refresh-config`/`rf`.
+None for this plan. Follow-up switch-over of production callers to
+`ai-pace-rs` remains a separate plan.

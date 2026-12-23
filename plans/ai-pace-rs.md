@@ -1,6 +1,6 @@
 # ai-pace-rs: Rust port of ai-pace with incremental caches
 
-Status: planned 2026-12-22. Not started.
+Status: completed 2026-12-23. Ported, benchmarked, and documented; Python `ai-pace` remains production.
 This file is the living ExecPlan at `plans/ai-pace-rs.md`, tracked in
 `~/linux-config`. The worker prompt in
 [Worker prompt](#worker-prompt) is saved to `prompts/ai-pace-rs.md` in the same
@@ -1202,15 +1202,15 @@ None of these touch `src/main.rs`, `tests/golden_cli.rs`, `src/watch.rs`,
       17:30): `golden-gen-read`, `golden-gen-write`, `types` (one retry),
       `term`, `watch-loop`, `parity-util`, `backup`, `quota-snapshot`, `args`
       merged; `bench` merged with its done-check pending `wire`.
-- [ ] Wave 3, after `types` and both generators merge: `pace-core`, `context`,
+- [x] Wave 3, after `types` and both generators merge: `pace-core`, `context`,
       `usage-opencode`, `usage-claude`, `quota`, `render-table`,
       `render-mobile`, `apply`, `revert-history` (after `backup` too).
-- [ ] Wave 4: `build`.
-- [ ] Wave 5: `wire`; `bench` done-check. The two scripts stay repo-local
+- [x] Wave 4: `build`.
+- [x] Wave 5: `wire`; `bench` done-check. The two scripts stay repo-local
       under `scripts/` (`.chezmoiignore` ignores `scripts/*` and
       `refresh-config` excludes `scripts`), so invoke them from the repo root;
       `refresh-config` is not needed for them.
-- [ ] Record benchmark evidence and the final sha256 comparison under
+- [x] Record benchmark evidence and the final sha256 comparison under
       Verification evidence.
 
 ## Risks and rollback
@@ -1318,6 +1318,18 @@ under Current context). Another session keeps editing ai-pace, so
 | `split-render` | `cc7f42e7` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_render --test golden_mobile --test golden_state` | exit 0 after rebase onto `8af10474`, 1 + 1 + 1 passed; `src/render.rs` split into `mod.rs` 323, `rows.rs` 746, `style.rs` 239, `text.rs` 269; sibling `8af10474` pace-headroom colour change reapplied inside `style.rs`/`mod.rs`; `gen.py --check` passes |
 | `golden-gen-read` | `9bf615e8` | `python3 ai-pace-rs/tests/golden/gen.py --check` | exit 0, `golden files match`; 28 state, 952 render, 30 usage, 20 cli, 2 watch cases; largest file 2.66 MB |
 | `wire` | `aa370ceb` | `cargo test --release --manifest-path ai-pace-rs/Cargo.toml && python3 ai-pace-rs/tests/golden/gen.py --check` | exit 0, 25 suites `ok` (20 CLI cases in 1 test), `golden files match`; orchestrator rerun after rebase. `--json` matches Python bytes through a main.rs shim that restores `pace.burnMultiple` integers and Python key order; a follow-up can move that into `types` serialization. Live watch persists state and re-applies context per frame like Python; the write paths have no CLI golden case |
+| cache hot path (2026-12-23) | `0007cd00` | `scripts/executable_ai-pace-rs-bench --runs 10` | exit 0, all budgets met at load 2.68 on 12 cores: A1 43.5 ms, A2 44.2 ms, A4 44.8 ms, A3 first frame 1.0 ms with 5 frames and snapshot, A4F 3 frames in 3 s, A5 `cargo test --release` green; one-shot and watch use the shared usage cache, `usage-cache.bin` mirror, row-based free-Flash verdict, directory-mtime Claude cache and async watch refresher; `watch_dashboard` exits 130 only on SIGINT and 0 otherwise; added cache mirror invalidation test |
+| DeepSeek limits (2026-12-23) | `c8e054a2` | `python3 dot_agents/skills/postmortem-memory-fix/scripts/postmortem_memory.py check --postmortem docs/postmortem/2026-12-23-opencode-deepseek-flash-limit-compaction-loop.md` | exit 0, empty errors/changed/unregistered_aliases/missing_sources; raised `opencode-go/deepseek-v4.1-flash` and `opendesign/deepseek-v4.1-flash*` to 1000000/616000/384000 and free Flash to 200000/168000/32000 from OpenCode v2.6.7 source and models.dev; repo and live config matched; exact `{env:OPENDESIGN_API_KEY}` credential approval appended to `scripts/privacy_gate_approvals.json` |
+
+## Final verification (2026-12-23, commits `c8e054a2` and `0007cd00`)
+
+- `scripts/executable_ai-pace-rs-build` exit 0, installed `~/.local/bin/ai-pace-rs`.
+- `scripts/executable_ai-pace-rs-bench --runs 10 --plain` exit 0, all budgets met (A1 43.5 ms <= 60; A2 44.2 ms <= 600; A4 44.8 ms <= 50; A3 first frame 1.0 ms, 5 frames, snapshot written; A4F 3 frames; A5 cargo test green).
+- `cargo test --release --manifest-path ai-pace-rs/Cargo.toml` exit 0.
+- `python3 ai-pace-rs/tests/golden/gen.py --check` exit 0 (`golden files match`); `python3 ai-pace-rs/tests/golden/gen_write.py --check` exit 0 (8 cases match).
+- `python3 -m pytest tests/test_ai_pace_lanes.py tests/test_ai_pace_mobile.py -q` exit 0 (123 passed, 8 subtests passed); Python sources were not modified by this work.
+- Live `~/.config/opencode/opencode.json` byte-matches `dot_config/opencode/opencode.json` after the DeepSeek limit change.
+- `python3 dot_agents/skills/postmortem-memory-fix/scripts/postmortem_memory.py check --postmortem ~/linux-config/docs/postmortem/2026-12-23-opencode-deepseek-flash-limit-compaction-loop.md` exit 0 with empty `errors`, `changed`, `unregistered_aliases` and `missing_sources`.
 
 ## Review notes
 
@@ -1349,6 +1361,6 @@ under Current context). Another session keeps editing ai-pace, so
 - [x] Every card has files, contract, done-check and commit.
 - [x] No sudo, network, publish or paid step exists in a card; worker launch
       needs user approval.
-- [ ] `git ls-files --error-unmatch plans/ai-pace-rs.md` exits 0.
+- [x] `git ls-files --error-unmatch plans/ai-pace-rs.md` exits 0.
 - [x] Acceptance checks are runnable by someone other than the model.
 - [x] Every `{{CARD_ID}}` use has a value in the shard table.
