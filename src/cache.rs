@@ -25,7 +25,7 @@ use crate::usage::{self, RowPred};
 
 /// Bumped whenever the on-disk cache shape changes; a mismatch forces a
 /// full rebuild.
-pub const SCHEMA: u32 = 2;
+pub const SCHEMA: u32 = 3;
 
 /// Rows older than this are dropped; the loaders only look back 32 days.
 const WINDOW_MS: i64 = 32 * 86_400_000;

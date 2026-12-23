@@ -11,7 +11,6 @@ use crate::backup::atomic_write;
 use crate::paths::Paths;
 use crate::types::{FlashLimits, FlashQuota, FreeFlash, LimitEstimate, UsageRow};
 use chrono::{DateTime, SecondsFormat, Utc};
-use rusqlite::{Connection, ErrorCode, OpenFlags};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -131,23 +130,6 @@ fn is_free_limit_error(err: Option<&Value>) -> bool {
         || body.contains("freeusagelimit")
 }
 
-/// Python `_row_tokens`: the numeric input/output/reasoning/cache sum.
-fn row_tokens(obj: &Value) -> i64 {
-    let tokens = obj.get("tokens").filter(|value| value.is_object());
-    let cache = tokens
-        .and_then(|value| value.get("cache"))
-        .filter(|value| value.is_object());
-    let values = [
-        tokens.and_then(|value| value.get("input")),
-        tokens.and_then(|value| value.get("output")),
-        tokens.and_then(|value| value.get("reasoning")),
-        cache.and_then(|value| value.get("read")),
-        cache.and_then(|value| value.get("write")),
-    ];
-    let sum: f64 = values.iter().filter_map(|value| numeric(*value)).sum();
-    sum as i64
-}
-
 /// Python `_free_buffer_reset_until`: earliest future ms when the 24 h usage
 /// no longer trips the 30 m buffer, counting only rows that already exist.
 fn free_buffer_reset_until(
@@ -223,151 +205,37 @@ fn base_quota(checked: bool, reason: String) -> FlashQuota {
     }
 }
 
-/// Free-Flash usage counters from cached [`UsageRow`]s.
+/// Python `detect_free_quota` over already-read [`UsageRow`]s.
 ///
-/// A row carries the parsed model, tokens and one bool per SQL `LIKE`, but not
-/// the raw `finish` or `error` object, and [`crate::usage::read_rows`] drops
-/// rows without a tokens object. So this reducer cannot equal
-/// [`detect_free_quota`]: it counts every token-bearing free-Flash row instead
-/// of only `stop`/`tool-calls`/`length` finishes, cannot see quota errors or
-/// retry windows, and returns `checked: false` with an explicit reason instead
-/// of claiming a clear. Counters only; the session database remains the only
-/// authoritative quota source.
+/// Ports the two Python queries: the newest free-Flash quota error (and the
+/// successful free steps that can clear it) plus the `24h` track estimate.
+/// [`crate::usage::read_rows`] keeps tokenless rows and carries `finish`/`error`,
+/// so cached rows reproduce the database-direct verdict.
 pub fn detect_free_quota_from_rows(now: f64, rows: &[UsageRow]) -> FlashQuota {
-    let since_ms = ((now - 86_400.0) * 1000.0) as i64;
-    let buffer_lo_ms = (now * 1000.0) as i64 - 30 * 60 * 1000;
-    let mut quota = base_quota(
-        false,
-        "cached rows cannot see free Flash quota errors".to_string(),
-    );
-    let mut buffer_tokens = 0;
-    let mut buffer_steps = 0;
-    for row in rows {
-        if !is_free_flash_row(row) {
-            continue;
-        }
-        let tokens = row_tokens_total(row);
-        if row.created_ms > since_ms {
-            quota.steps_24h += 1;
-            quota.tokens_24h += tokens;
-        }
-        if row.created_ms > buffer_lo_ms {
-            buffer_steps += 1;
-            buffer_tokens += tokens;
-        }
-    }
-    quota.buffer_steps_30m = buffer_steps;
-    quota.buffer_tokens_30m = buffer_tokens;
-    quota
-}
-
-/// `true` when the row's parsed `model.id` is the free Flash model.
-fn is_free_flash_row(row: &UsageRow) -> bool {
-    row.model.rsplit_once('/').map(|(_, id)| id) == Some(FREE_FLASH_MODEL_ID)
-}
-
-/// Python `_row_tokens` over a parsed row.
-fn row_tokens_total(row: &UsageRow) -> i64 {
-    row.tokens.input
-        + row.tokens.output
-        + row.tokens.reasoning
-        + row.tokens.cache_read
-        + row.tokens.cache_write
-}
-
-/// Python `detect_free_quota`: scan `session_message` for the newest free
-/// quota error and the successful free Flash steps around it.
-pub fn detect_free_quota(now: f64, db_path: Option<&Path>) -> FlashQuota {
-    let db_path = db_path
-        .map(PathBuf::from)
-        .unwrap_or_else(|| Paths::from_env().opencode_db);
-    if !db_path.is_file() {
-        return base_quota(
-            false,
-            "OpenCode session DB unavailable; assuming free quota available".to_string(),
-        );
-    }
-    let mut quota = base_quota(false, String::new());
-    match scan_database(now, &db_path, &mut quota) {
-        Ok(()) => quota,
-        Err(err) => {
-            let mut failed = quota;
-            failed.checked = false;
-            failed.track = "UNKNOWN".to_string();
-            failed.limit_estimate = None;
-            failed.buffer_tokens_30m = 0;
-            failed.buffer_steps_30m = 0;
-            failed.buffer_reached = false;
-            failed.buffer_until = None;
-            failed.buffer_until_iso = None;
-            failed.remaining_tokens = None;
-            failed.remaining_steps = None;
-            failed.last_hit_iso = None;
-            failed.until = None;
-            failed.until_iso = None;
-            failed.retry_after_s = None;
-            failed.source = None;
-            failed.reason = format!(
-                "OpenCode session DB unreadable ({}); assuming free quota available",
-                sqlite_class(&err)
-            );
-            failed
-        }
-    }
-}
-
-/// Python `sqlite3` exception class name for a rusqlite failure.
-fn sqlite_class(err: &rusqlite::Error) -> &'static str {
-    match err {
-        rusqlite::Error::SqliteFailure(inner, _) => match inner.code {
-            ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase => "DatabaseError",
-            ErrorCode::InternalMalfunction => "InternalError",
-            ErrorCode::TypeMismatch => "DataError",
-            _ => "OperationalError",
-        },
-        _ => "OperationalError",
-    }
-}
-
-/// The two Python queries: newest matching quota errors, then successful free
-/// Flash steps from `scan_from`; usage counters and the forecast land in
-/// `quota`.
-fn scan_database(now: f64, db_path: &Path, quota: &mut FlashQuota) -> rusqlite::Result<()> {
     let since_ms = ((now - 86_400.0) * 1000.0) as i64;
     let now_ms = (now * 1000.0) as i64;
     let buffer_lo_ms = now_ms - 30 * 60 * 1000;
-    let conn = Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    conn.busy_timeout(Duration::from_secs(5))?;
+    let mut quota = base_quota(false, String::new());
 
+    // Python reads the error query `order by time_created desc`, so the first
+    // match is the newest one; `hits_24h` counts only errors inside 24 h.
+    let mut errors: Vec<(&UsageRow, Value)> = rows
+        .iter()
+        .filter_map(|row| row_free_limit_error(row).map(|err| (row, err)))
+        .collect();
+    errors.sort_by_key(|(row, _)| std::cmp::Reverse(row.created_ms));
     let mut latest_error: Option<(i64, f64)> = None;
-    let mut search = conn.prepare(
-        "select time_created, data from session_message \
-         where data like '%free usage limit%' \
-         or data like '%FreeLimit%' or data like '%FreeUsageLimit%' \
-         order by time_created desc",
-    )?;
-    let mut rows = search.query([])?;
-    while let Some(row) = rows.next()? {
-        let created_ms: i64 = row.get(0)?;
-        let Some(text) = row.get::<_, Option<String>>(1)? else {
-            continue;
-        };
-        let Ok(obj) = serde_json::from_str::<Value>(&text) else {
-            continue;
-        };
-        if !is_free_limit_error(obj.get("error")) {
-            continue;
-        }
+    for (row, err) in &errors {
         if latest_error.is_none() {
-            let retry_ms = numeric(obj.get("error").and_then(|err| err.get("retryAfterMs")))
+            let retry_ms = numeric(err.get("retryAfterMs"))
                 .filter(|value| *value > 0.0)
                 .unwrap_or(86_400_000.0);
-            latest_error = Some((created_ms, retry_ms));
+            latest_error = Some((row.created_ms, retry_ms));
         }
-        if created_ms < since_ms {
+        if row.created_ms < since_ms {
             break;
         }
-        if obj.get("model").is_some_and(|model| model.is_object()) {
+        if row.model != "?/?" {
             quota.hits_24h += 1;
         }
     }
@@ -388,44 +256,32 @@ fn scan_database(now: f64, db_path: &Path, quota: &mut FlashQuota) -> rusqlite::
     let mut buffer_tokens = 0;
     let mut buffer_steps = 0;
     let mut success_rows = Vec::new();
-    let mut steps = conn.prepare(
-        "select time_created, data from session_message \
-         where time_created > ?1 and data like ?2 order by time_created",
-    )?;
-    let pattern = format!("%{FREE_FLASH_MODEL_ID}%");
-    let mut rows = steps.query(rusqlite::params![scan_from, pattern])?;
-    while let Some(row) = rows.next()? {
-        let created_ms: i64 = row.get(0)?;
-        let Some(text) = row.get::<_, Option<String>>(1)? else {
-            continue;
-        };
-        let Ok(obj) = serde_json::from_str::<Value>(&text) else {
-            continue;
-        };
-        let Some(model) = obj.get("model").filter(|model| model.is_object()) else {
-            continue;
-        };
-        if model.get("id").and_then(Value::as_str) != Some(FREE_FLASH_MODEL_ID) {
+    for row in rows {
+        if row.created_ms <= scan_from {
             continue;
         }
-        if !FREE_SUCCESS_FINISHES.contains(&obj.get("finish").and_then(Value::as_str).unwrap_or(""))
-        {
+        if !is_free_flash_row(row) {
             continue;
         }
-        last_success_ms = Some(created_ms);
-        let tokens = row_tokens(&obj);
-        success_rows.push((created_ms, tokens));
-        if created_ms > since_ms {
+        let finish = row.finish.as_deref().unwrap_or("");
+        if !FREE_SUCCESS_FINISHES.contains(&finish) {
+            continue;
+        }
+        let tokens = row_tokens_total(row);
+        last_success_ms =
+            Some(last_success_ms.map_or(row.created_ms, |last| last.max(row.created_ms)));
+        success_rows.push((row.created_ms, tokens));
+        if row.created_ms > since_ms {
             quota.steps_24h += 1;
             quota.tokens_24h += tokens;
         }
         if let Some(err_ms) = err_ms {
-            if created_ms > limit_lo_ms.unwrap_or(i64::MIN) && created_ms <= err_ms {
+            if row.created_ms > limit_lo_ms.unwrap_or(i64::MIN) && row.created_ms <= err_ms {
                 limit_steps += 1;
                 limit_tokens += tokens;
             }
         }
-        if created_ms > buffer_lo_ms {
+        if row.created_ms > buffer_lo_ms {
             buffer_steps += 1;
             buffer_tokens += tokens;
         }
@@ -433,7 +289,7 @@ fn scan_database(now: f64, db_path: &Path, quota: &mut FlashQuota) -> rusqlite::
 
     quota.buffer_tokens_30m = buffer_tokens;
     quota.buffer_steps_30m = buffer_steps;
-    if err_ms.is_some() && (limit_steps > 0 || limit_tokens > 0) {
+    if latest_error.is_some() && (limit_steps > 0 || limit_tokens > 0) {
         let remaining_tokens = (limit_tokens - quota.tokens_24h).max(0);
         let remaining_steps = (limit_steps - quota.steps_24h).max(0);
         quota.limit_estimate = Some(LimitEstimate {
@@ -461,19 +317,19 @@ fn scan_database(now: f64, db_path: &Path, quota: &mut FlashQuota) -> rusqlite::
     let Some((created_ms, retry_ms)) = latest_error else {
         quota.checked = true;
         quota.reason = "no free Flash quota errors found".to_string();
-        return Ok(());
+        return quota;
     };
     quota.checked = true;
     quota.last_hit_iso = Some(iso_ts(created_ms as f64 / 1000.0));
     if last_success_ms.is_some_and(|success_ms| success_ms > created_ms) {
         quota.reason =
             "later successful free Flash message cleared earlier quota error".to_string();
-        return Ok(());
+        return quota;
     }
     let until = (created_ms as f64 + retry_ms) / 1000.0;
     if now >= until {
         quota.reason = format!("free Flash quota retry window elapsed at {}", iso_ts(until));
-        return Ok(());
+        return quota;
     }
     quota.exhausted = true;
     quota.until = Some(until);
@@ -481,7 +337,55 @@ fn scan_database(now: f64, db_path: &Path, quota: &mut FlashQuota) -> rusqlite::
     quota.retry_after_s = Some(retry_ms / 1000.0);
     quota.source = Some("opencode-session-db".to_string());
     quota.reason = format!("free Flash quota exhausted until {}", iso_ts(until));
-    Ok(())
+    quota
+}
+
+/// Parses a row's `error` text and keeps it only when Python's
+/// `_is_free_limit_error` accepts the object.
+fn row_free_limit_error(row: &UsageRow) -> Option<Value> {
+    if row.error.is_empty() {
+        return None;
+    }
+    let err: Value = serde_json::from_str(&row.error).ok()?;
+    is_free_limit_error(Some(&err)).then_some(err)
+}
+
+/// `true` when the row's parsed `model.id` is the free Flash model.
+fn is_free_flash_row(row: &UsageRow) -> bool {
+    row.model.rsplit_once('/').map(|(_, id)| id) == Some(FREE_FLASH_MODEL_ID)
+}
+
+/// Python `_row_tokens` over a parsed row.
+fn row_tokens_total(row: &UsageRow) -> i64 {
+    row.tokens.input
+        + row.tokens.output
+        + row.tokens.reasoning
+        + row.tokens.cache_read
+        + row.tokens.cache_write
+}
+
+/// Python `detect_free_quota`: read `session_message` rows and reduce them to
+/// the newest free quota error and the successful free Flash steps around it.
+pub fn detect_free_quota(now: f64, db_path: Option<&Path>) -> FlashQuota {
+    let db_path = db_path
+        .map(PathBuf::from)
+        .unwrap_or_else(|| Paths::from_env().opencode_db);
+    if !db_path.is_file() {
+        return base_quota(
+            false,
+            "OpenCode session DB unavailable; assuming free quota available".to_string(),
+        );
+    }
+    match crate::usage::query_rows(&db_path, i64::MIN, crate::usage::RowPred::All) {
+        Ok(rows) => detect_free_quota_from_rows(now, &rows),
+        Err(err) => base_quota(
+            false,
+            format!(
+                "OpenCode session DB unreadable ({}); assuming free quota available",
+                err.class()
+            ),
+        ),
+    }
 }
 
 /// Python `parse_free_flash_limits`: published context/output limits and promo.

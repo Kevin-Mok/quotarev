@@ -9,7 +9,8 @@
 
 mod common;
 
-use ai_pace_rs::quota::free_flash_guard;
+use ai_pace_rs::quota::{self, free_flash_guard};
+use ai_pace_rs::usage::{self, RowPred};
 use chrono::DateTime;
 use serde_json::{json, Value};
 use std::env;
@@ -158,6 +159,29 @@ fn cache_ttl_and_stale_fallback() {
     );
     assert_eq!(missing.source, "probe-failed");
     assert!(missing.enabled, "no cache and no probe assumes free");
+}
+
+/// Card `free-quota-rows`: rows read from every committed fixture database
+/// reproduce the database-direct quota block, verdict included.
+#[test]
+fn cached_rows_reproduce_database_direct_quota() {
+    let now = 1_797_361_200.0_f64;
+    for name in [
+        "free-limit",
+        "empty",
+        "rolling",
+        "opendesign",
+        "kimi",
+        "malformed",
+    ] {
+        let db = fixture(&format!("fixtures/{name}.db"));
+        let rows = usage::read_rows(&db, i64::MIN, RowPred::All);
+        assert_eq!(
+            quota::detect_free_quota_from_rows(now, &rows),
+            quota::detect_free_quota(now, Some(db.as_path())),
+            "{name}: rows do not reproduce the database-direct quota"
+        );
+    }
 }
 
 /// Golden fixtures cover the DB cases; the unreadable path keeps the Python

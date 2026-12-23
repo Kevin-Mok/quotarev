@@ -43,9 +43,19 @@ pub struct UsageRow {
     pub id: String,
     pub created_ms: i64,
     pub updated_ms: i64,
+    /// `providerID/id`, `?/?` when the row has no model object.
     pub model: String,
+    /// Token counters; zero when the row carries no `tokens` object.
     pub tokens: Tokens,
+    /// `true` only when `data.tokens` parsed as an object, so a reducer can
+    /// skip rows that Python's loaders skip.
+    pub tokens_present: bool,
     pub cost: f64,
+    /// `data.finish` when it is a string; quota detection only counts
+    /// `stop`/`tool-calls`/`length`.
+    pub finish: Option<String>,
+    /// JSON text of `data.error`, empty when the row has none.
+    pub error: String,
     pub raw_flags: RawFlags,
 }
 

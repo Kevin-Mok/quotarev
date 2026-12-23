@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, Timelike, Utc};
 use chrono_tz::America::Toronto;
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, ErrorCode, OpenFlags};
 
 use crate::cache::KimiEntry;
 use crate::types::{
@@ -221,9 +221,13 @@ fn raw_flags(data: &str) -> RawFlags {
 
 /// Reads `session_message` rows, newest-created last.
 ///
-/// Rows whose `data` is not a JSON object with a `tokens` object are skipped,
-/// exactly as the three loaders skip them. The database is opened read-only
-/// with a 5 s busy timeout, like Python's `mode=ro` URI.
+/// Rows whose `data` is not a JSON object are skipped. A row without a `tokens`
+/// object is kept with zero tokens and `tokens_present = false`: quota
+/// detection still sees its `finish`/`error`, while the three loaders use the
+/// marker to skip it exactly as Python's `isinstance(tokens, dict)` checks do.
+/// A `tokens` object whose counters do not parse is dropped, matching the
+/// loaders' `int()` failure. The database is opened read-only with a 5 s busy
+/// timeout, like Python's `mode=ro` URI.
 ///
 /// A database that cannot be read yields no rows, mirroring Python's
 /// degrade-to-empty behaviour on the dashboard path.
@@ -231,15 +235,65 @@ pub fn read_rows(db: &Path, since_ms: i64, pred: RowPred) -> Vec<UsageRow> {
     query_rows(db, since_ms, pred).unwrap_or_default()
 }
 
+/// A failed `session_message` query: the loader-facing message plus the Python
+/// exception class name `detect_free_quota` reports.
+pub(crate) struct QueryError {
+    message: String,
+    class: &'static str,
+}
+
+impl QueryError {
+    fn new(err: &rusqlite::Error, stage: &str) -> Self {
+        Self {
+            message: format!("{stage}: {err}"),
+            class: sqlite_class(err),
+        }
+    }
+
+    /// Python `exc.__class__.__name__` for this failure.
+    pub(crate) fn class(&self) -> &'static str {
+        self.class
+    }
+}
+
+impl std::fmt::Display for QueryError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
+impl From<QueryError> for String {
+    fn from(err: QueryError) -> Self {
+        err.message
+    }
+}
+
+/// Python `sqlite3` exception class name for a rusqlite failure.
+fn sqlite_class(err: &rusqlite::Error) -> &'static str {
+    match err {
+        rusqlite::Error::SqliteFailure(inner, _) => match inner.code {
+            ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase => "DatabaseError",
+            ErrorCode::InternalMalfunction => "InternalError",
+            ErrorCode::TypeMismatch => "DataError",
+            _ => "OperationalError",
+        },
+        _ => "OperationalError",
+    }
+}
+
 /// The fallible form of [`read_rows`], so a loader can report why it saw zero
-/// rows.
-fn query_rows(db: &Path, since_ms: i64, pred: RowPred) -> Result<Vec<UsageRow>, String> {
+/// rows and quota detection can keep Python's exception-class wording.
+pub(crate) fn query_rows(
+    db: &Path,
+    since_ms: i64,
+    pred: RowPred,
+) -> Result<Vec<UsageRow>, QueryError> {
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY;
     let connection = Connection::open_with_flags(db, flags)
-        .map_err(|err| format!("unable to open database file: {err}"))?;
+        .map_err(|err| QueryError::new(&err, "unable to open database file"))?;
     connection
         .busy_timeout(Duration::from_secs(5))
-        .map_err(|err| format!("unable to set busy timeout: {err}"))?;
+        .map_err(|err| QueryError::new(&err, "unable to set busy timeout"))?;
 
     let columns = "SELECT id, time_created, time_updated, data FROM session_message";
     let mut sql = String::from(columns);
@@ -261,7 +315,7 @@ fn query_rows(db: &Path, since_ms: i64, pred: RowPred) -> Result<Vec<UsageRow>, 
 
     let mut statement = connection
         .prepare(&sql)
-        .map_err(|err| format!("unable to prepare query: {err}"))?;
+        .map_err(|err| QueryError::new(&err, "unable to prepare query"))?;
     let rows = statement
         .query_map(rusqlite::params_from_iter(params.iter()), |row| {
             let id: Option<String> = row.get(0)?;
@@ -275,20 +329,26 @@ fn query_rows(db: &Path, since_ms: i64, pred: RowPred) -> Result<Vec<UsageRow>, 
                 data.unwrap_or_default(),
             ))
         })
-        .map_err(|err| format!("unable to run query: {err}"))?;
+        .map_err(|err| QueryError::new(&err, "unable to run query"))?;
 
     let mut out = Vec::new();
     for row in rows {
         let (id, created_ms, updated_ms, text) =
-            row.map_err(|err| format!("unable to read row: {err}"))?;
+            row.map_err(|err| QueryError::new(&err, "unable to read row"))?;
         let Ok(data) = serde_json::from_str::<serde_json::Value>(&text) else {
             continue;
         };
         if !data.is_object() {
             continue;
         }
-        let Some(tokens) = tokens_from_data(&data) else {
-            continue;
+        let tokens_present = data.get("tokens").is_some_and(serde_json::Value::is_object);
+        let tokens = if tokens_present {
+            let Some(tokens) = tokens_from_data(&data) else {
+                continue;
+            };
+            tokens
+        } else {
+            zero_tokens()
         };
         out.push(UsageRow {
             id,
@@ -296,7 +356,16 @@ fn query_rows(db: &Path, since_ms: i64, pred: RowPred) -> Result<Vec<UsageRow>, 
             updated_ms,
             model: model_id(&data),
             tokens,
+            tokens_present,
             cost: raw_db_cost(&data),
+            finish: data
+                .get("finish")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_string),
+            error: data
+                .get("error")
+                .map(ToString::to_string)
+                .unwrap_or_default(),
             raw_flags: raw_flags(&text),
         });
     }
@@ -382,14 +451,14 @@ pub fn workload(now: f64, db: &Path, db_label: &str) -> Workload {
     let rows = match query_rows(db, since_3d, RowPred::All) {
         Ok(rows) => rows,
         Err(err) => {
-            result.error = Some(err);
+            result.error = Some(err.to_string());
             return result;
         }
     };
     let kimi = match kimi_all_time(db) {
         Ok(kimi) => kimi,
         Err(err) => {
-            result.error = Some(err);
+            result.error = Some(err.to_string());
             return result;
         }
     };
@@ -430,6 +499,9 @@ pub fn workload_from_rows(now: f64, rows: &[UsageRow], db_label: &str) -> Worklo
     rolling.insert(MINIMAX_M4.to_string(), SpendAcc::new());
 
     for row in rows {
+        if !row.tokens_present {
+            continue;
+        }
         if row.created_ms > since_3d {
             acc_3d.add(row);
             if overnight(row.created_ms) {
@@ -540,6 +612,9 @@ pub fn kimi_all_time(db: &Path) -> Result<Spend, String> {
 fn kimi_spend_from_rows(rows: &[UsageRow]) -> Spend {
     let mut acc = SpendAcc::new();
     for row in rows {
+        if !row.tokens_present {
+            continue;
+        }
         if !row.raw_flags.kimi_k3_1_pro || row.model != KIMI_MODEL {
             continue;
         }
@@ -584,7 +659,7 @@ pub fn go_flash_spend(now: f64, db: &Path, db_label: &str) -> GoFlashUsage {
     match query_rows(db, since_ms, RowPred::All) {
         Ok(rows) => go_flash_spend_from_rows(now, &rows, db_label),
         Err(err) => {
-            result.error = Some(err);
+            result.error = Some(err.to_string());
             result
         }
     }
@@ -614,6 +689,9 @@ pub fn go_flash_spend_from_rows(now: f64, rows: &[UsageRow], db_label: &str) -> 
         if row.created_ms <= since_ms {
             continue;
         }
+        if !row.tokens_present {
+            continue;
+        }
         if !row.raw_flags.deepseek_v4_1_flash {
             continue;
         }
@@ -641,7 +719,7 @@ pub fn opendesign_spend(now: f64, db: &Path, db_label: &str) -> OpenDesignUsage 
     match query_rows(db, since_ms, RowPred::All) {
         Ok(rows) => opendesign_spend_from_rows(now, &rows, db_label),
         Err(err) => {
-            result.error = Some(err);
+            result.error = Some(err.to_string());
             result
         }
     }

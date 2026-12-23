@@ -385,30 +385,21 @@ fn cached_rows_reproduce_the_database_direct_loaders() {
     }
 }
 
-/// Card `usage-rows`: the row-based quota reducer reports counters only.
-///
-/// `fixtures/free-limit.db` carries two tokenless quota errors and one step
-/// whose `finish` is `error`. [`UsageRow`] holds neither, so the reducer counts
-/// one more step than `detect_free_quota` and refuses to claim a clear rather
-/// than inventing a verdict it cannot see.
+/// Card `free-quota-rows`: the persisted cache carries `finish`/`error`, so
+/// the row-based quota reducer verdict equals the database-direct twin.
 #[test]
-fn quota_from_rows_reports_counters_without_claiming_a_verdict() {
+fn persisted_cache_rows_reproduce_the_database_direct_quota() {
     let now = GOLDEN_NOW;
-    let (fx, _) = golden_fixture("free-limit");
-    let db = &fx.paths.opencode_db;
-    let rows = usage::read_rows(db, i64::MIN, RowPred::All);
-    let from_rows = quota::detect_free_quota_from_rows(now, &rows);
-
-    assert_eq!(from_rows.steps_24h, 4, "every token-bearing free step");
-    assert_eq!(from_rows.tokens_24h, 4200, "1000 + 2000 + 500 + 700");
-    assert_eq!(from_rows.buffer_steps_30m, 2, "the 500 and 700 token steps");
-    assert_eq!(from_rows.buffer_tokens_30m, 1200);
-    assert!(!from_rows.checked, "rows cannot see quota errors");
-    assert!(!from_rows.exhausted);
-    assert_eq!(from_rows.hits_24h, 0, "error rows are invisible to rows");
-
-    let direct = quota::detect_free_quota(now, Some(db.as_path()));
-    assert_eq!(direct.steps_24h, 3, "finish-filtered, pinned by golden_usage");
-    assert_eq!(direct.tokens_24h, 3500);
-    assert!(direct.checked, "the session database scan is authoritative");
+    let now_ms = (now * 1000.0) as i64;
+    for name in GOLDEN_FIXTURES {
+        let (fx, _) = golden_fixture(name);
+        let db = &fx.paths.opencode_db;
+        cache::refresh_all(&fx.paths, now_ms);
+        let cached = cache::read_cache(&fx.paths).expect("cache written by refresh_all");
+        assert_eq!(
+            quota::detect_free_quota_from_rows(now, &cached.rows),
+            quota::detect_free_quota(now, Some(db.as_path())),
+            "{name}: cached quota"
+        );
+    }
 }

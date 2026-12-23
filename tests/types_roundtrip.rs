@@ -121,7 +121,10 @@ fn usage_row_roundtrips_with_one_flag_per_like() {
             output: 200,
             reasoning: 10,
         },
+        tokens_present: true,
         cost: 0.000_748_2,
+        finish: Some("stop".to_string()),
+        error: String::new(),
         raw_flags: RawFlags {
             free_usage_limit: true,
             free_limit: false,
