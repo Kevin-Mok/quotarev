@@ -14,6 +14,7 @@ pub mod mobile;
 pub mod pace;
 pub mod paths;
 pub mod quota;
+pub mod reload;
 pub mod render;
 pub mod snapshot;
 pub mod term;

@@ -2,6 +2,7 @@
 //! owned by card wire
 
 use std::env;
+use std::ffi::OsString;
 use std::fs;
 use std::io::{self, IsTerminal};
 use std::process::ExitCode;
@@ -26,6 +27,7 @@ use ai_pace_rust::mobile;
 use ai_pace_rust::pace;
 use ai_pace_rust::paths::Paths;
 use ai_pace_rust::quota;
+use ai_pace_rust::reload;
 use ai_pace_rust::render;
 use ai_pace_rust::snapshot;
 use ai_pace_rust::term;
@@ -750,18 +752,25 @@ type RefresherReading = (Value, cache::CacheFile, FreeFlash);
 fn run_watch(paths: &Paths, args: &Args, clock: &Clock, interval: f64, is_tty: bool) -> u32 {
     install_sigint();
     let at_mode = args.at.is_some();
-    let color = !args.plain && env::var_os("NO_COLOR").is_none() && is_tty;
-    let width = if args.wide {
+    let reload_monitor = if at_mode {
         None
     } else {
-        Some(term::terminal_size().0)
+        reload::ReloadPlan::from_paths(paths).map(|plan| {
+            let trailing: Vec<OsString> = env::args_os().skip(1).collect();
+            reload::ReloadMonitor::spawn(plan, Duration::from_secs(1), trailing)
+        })
     };
+    let color = !args.plain && env::var_os("NO_COLOR").is_none() && is_tty;
+    let wide = args.wide;
     let mobile = args.mobile && !args.wide;
     let plain = args.plain;
     let details = args.details;
     let debug = args.debug;
-    let narrow = args.mobile || (!args.wide && term::terminal_size().0 < 100);
-    let alt_screen = !narrow;
+    // A narrow launch (raw 27pt before font scaling) must not pin the dashboard
+    // to the compact/mobile layout: the width is re-read per frame. The
+    // alternate screen stays on so clear-frame paints never pile up in kitty's
+    // scrollback while the window is still narrow.
+    let alt_screen = true;
 
     let (latest, receiver) = if at_mode {
         let payload = snapshot::load_snapshot(paths, clock.now);
@@ -774,8 +783,7 @@ fn run_watch(paths: &Paths, args: &Args, clock: &Clock, interval: f64, is_tty: b
             },
         };
         let file = cache::refresh_all(paths, clock.now_ms());
-        let free_flash =
-            quota::free_flash_guard_from_rows(clock.now, None, None, true, &file.rows);
+        let free_flash = quota::free_flash_guard_from_rows(clock.now, None, None, true, &file.rows);
         (
             Some((payload, file, free_flash)),
             None::<mpsc::Receiver<RefresherReading>>,
@@ -804,13 +812,8 @@ fn run_watch(paths: &Paths, args: &Args, clock: &Clock, interval: f64, is_tty: b
                 if let Some(current) = payload.clone() {
                     let now_ms = (now * 1000.0) as i64;
                     let file = cache::refresh_all(&refresher_paths, now_ms);
-                    let free_flash = quota::free_flash_guard_from_rows(
-                        now,
-                        None,
-                        None,
-                        false,
-                        &file.rows,
-                    );
+                    let free_flash =
+                        quota::free_flash_guard_from_rows(now, None, None, false, &file.rows);
                     if sender.send((current, file, free_flash)).is_err() {
                         return;
                     }
@@ -844,15 +847,38 @@ fn run_watch(paths: &Paths, args: &Args, clock: &Clock, interval: f64, is_tty: b
             write_state(paths, &state, payload).map_err(|err| err.to_string())?;
             apply::apply_context_file(paths, &state).map_err(|err| err.to_string())?;
         }
-        Ok(if mobile {
-            mobile::render_mobile(&state, width.unwrap_or(44), plain, color, details, debug)
+        let columns = if wide {
+            None
         } else {
-            render::render(&state, plain, color, details, debug, width)
+            Some(term::terminal_size().0)
+        };
+        Ok(if mobile {
+            mobile::render_mobile(&state, columns.unwrap_or(44), plain, color, details, debug)
+        } else {
+            render::render(&state, plain, color, details, debug, columns)
         })
     };
     let mut sleep = |seconds: f64| sleep_until_interrupt(seconds);
     let mut out = io::stdout();
-    watch::watch_dashboard(
+    let mut poll_reload = || {
+        reload_monitor
+            .as_ref()
+            .and_then(reload::ReloadMonitor::poll)
+    };
+    let mut execv = |argv: &[OsString]| -> u32 {
+        use std::os::unix::process::CommandExt;
+        let mut command = std::process::Command::new(&argv[0]);
+        command.args(&argv[1..]);
+        // A successful exec replaces this process and never returns.
+        let err = command.exec();
+        eprintln!("ai-pace-rust: reload exec failed: {err}");
+        1
+    };
+    let mut hooks = watch::WatchHooks {
+        poll_reload: Some(&mut poll_reload),
+        execv: Some(&mut execv),
+    };
+    watch::watch_dashboard_with_hooks(
         &mut render_once,
         interval,
         plain,
@@ -860,6 +886,7 @@ fn run_watch(paths: &Paths, args: &Args, clock: &Clock, interval: f64, is_tty: b
         &mut sleep,
         is_tty,
         alt_screen,
+        &mut hooks,
     )
 }
 

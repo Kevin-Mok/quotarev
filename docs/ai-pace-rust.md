@@ -111,12 +111,38 @@ Each frame then does no network and no SQLite read:
 3. `build::build` turns those inputs into a `State` in memory.
 4. `render::render` (or `mobile::render_mobile` when `--mobile` or the terminal
    is narrower than 100 columns) paints the frame; `watch::watch_dashboard`
-   clears or alt-screens it on a 1 s tick.
+   clears it on a 1 s tick and holds the alternate screen on a terminal, so
+   clear-frame paints never accumulate in scrollback. The loop re-reads the
+   terminal width every frame, so a dashboard launched at the raw 27pt baseline
+   before kitty-monitor-font scales it moves from the narrow cards to the full
+   table instead of staying pinned to the launch size.
 
 Live watch writes `routing-state.json` and re-applies the routing context file
 per frame, exactly as Python's `watch_frame` does; `--at` frames only render.
 SIGINT sets `watch::INTERRUPTED`, the loop repaints nothing more, restores the
 alternate screen and exits 130; normal completion exits 0.
+
+## Live source reload
+
+`src/reload.rs` gives the Rust watch Python's `check_reload` behaviour without a
+script to re-exec. A monitor thread compares the newest mtime under
+`ai-pace-rust/src/**` plus `Cargo.toml`/`Cargo.lock` against the installed
+`~/.local/bin/ai-pace-rust`. When the source is newer it silently runs
+`scripts/executable_ai-pace-rust-build` with its output appended to
+`~/.cache/ai-pace-rust/reload-build.log`, and hands the fresh binary's argv back
+to the watch loop, which leaves the alternate screen and re-execs with the same
+arguments before the next frame. Nothing is printed on the dashboard: the old
+binary keeps painting until the swap, so a reload only shows as a normal next
+frame. Only a binary newer than the newest source is exec'd, so an edit during
+the build triggers another build instead of running stale code.
+
+A failed build stays off-screen too and the old dashboard keeps painting; the
+build log is the only trace, and the monitor retries only after the sources
+change again. Reload activates only for the installed binary when the repo
+source tree and build script exist. `AI_PACE_RUST_RELOAD=0` disables it, and the
+benchmark sets that so its watch probes never rebuild mid-measurement. `--at`
+and every one-shot mode never reload. A bare `ai-pace-rust` on a terminal already
+watches by default, so the silently reloading dashboard is what `ai` opens.
 
 One-shot modes (`--json`, `--context`, `--for`, `--model`, `--command`,
 `--quiet`, `--once`, `--details`, `--wide`, `--mobile`, `--plain`, `--debug`,

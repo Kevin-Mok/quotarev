@@ -156,3 +156,93 @@ fn interrupt_before_the_first_frame_exits_130_without_output() {
     assert!(!rendered);
     assert_eq!(code, 130);
 }
+
+#[test]
+fn reload_hook_restores_the_alternate_screen_and_execs_the_new_argv() {
+    use ai_pace_rust::watch::{watch_dashboard_with_hooks, WatchHooks};
+    use std::ffi::OsString;
+
+    let _guard = lock_env();
+    env::set_var("NO_COLOR", "1");
+    env::set_var("COLUMNS", "40");
+    env::set_var("LINES", "2");
+    let mut out: Vec<u8> = Vec::new();
+    let mut render = fixed_frame("x");
+    let mut polls = 0usize;
+    let mut poll = || {
+        polls += 1;
+        if polls == 1 {
+            Some(vec![
+                OsString::from("/tmp/new/ai-pace-rust"),
+                OsString::from("--watch"),
+                OsString::from("1"),
+            ])
+        } else {
+            None
+        }
+    };
+    let mut seen: Option<Vec<OsString>> = None;
+    let mut execv = |argv: &[OsString]| {
+        seen = Some(argv.to_vec());
+        1
+    };
+    let mut sleep = stop_after(2);
+    let mut hooks = WatchHooks {
+        poll_reload: Some(&mut poll),
+        execv: Some(&mut execv),
+    };
+    let code = watch_dashboard_with_hooks(
+        &mut render,
+        1.0,
+        true,
+        &mut out,
+        &mut sleep,
+        true,
+        true,
+        &mut hooks,
+    );
+    assert_eq!(code, 130);
+    assert_eq!(
+        seen.unwrap(),
+        vec![
+            OsString::from("/tmp/new/ai-pace-rust"),
+            OsString::from("--watch"),
+            OsString::from("1"),
+        ]
+    );
+    let text = String::from_utf8(out).unwrap();
+    assert!(
+        text.starts_with(ALT_ON),
+        "alt screen did not open: {text:?}"
+    );
+    let off = text.find(ALT_OFF).expect("alt screen was never restored");
+    let clear = text.find(CLEAR).expect("no frame was painted");
+    assert!(off < clear, "exit alt screen must precede the next frame");
+    assert!(
+        text.contains("Reload failed: exec returned 1"),
+        "failed exec must not vanish silently: {text:?}"
+    );
+}
+
+#[test]
+fn no_reload_hook_keeps_the_plain_loop() {
+    use ai_pace_rust::watch::{watch_dashboard_with_hooks, WatchHooks};
+
+    let _guard = lock_env();
+    let mut out: Vec<u8> = Vec::new();
+    let mut render = fixed_frame("frame");
+    let mut sleep = stop_after(2);
+    let mut hooks = WatchHooks::default();
+    let code = watch_dashboard_with_hooks(
+        &mut render,
+        1.0,
+        true,
+        &mut out,
+        &mut sleep,
+        false,
+        true,
+        &mut hooks,
+    );
+    assert_eq!(String::from_utf8(out).unwrap(), "frame\nframe\n");
+    assert_eq!(code, 130);
+}

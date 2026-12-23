@@ -9,6 +9,10 @@
 # usage: ai-pace-rust-bench [--runs N] [--json] [--plain]
 set -u -o pipefail
 
+# The watch probes must never rebuild mid-measurement when the sources happen to
+# be newer than the installed binary.
+export AI_PACE_RUST_RELOAD=0
+
 RUNS=10
 JSON=0
 plain=0
