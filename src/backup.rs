@@ -36,6 +36,16 @@ fn tmp_path(path: &Path) -> PathBuf {
     PathBuf::from(raw)
 }
 
+/// The `<state_dir>/backups` directory every batch lives under.
+pub fn backup_dir(paths: &Paths) -> PathBuf {
+    paths.state_dir.join("backups")
+}
+
+/// The `<state_dir>/history.jsonl` change log.
+pub fn history_file(paths: &Paths) -> PathBuf {
+    paths.state_dir.join("history.jsonl")
+}
+
 /// Python `new_backup_batch`: a fresh `<state_dir>/backups/<stamp>` directory.
 pub fn new_backup_batch(paths: &Paths) -> io::Result<PathBuf> {
     new_backup_batch_at(paths, Utc::now())
@@ -43,7 +53,7 @@ pub fn new_backup_batch(paths: &Paths) -> io::Result<PathBuf> {
 
 /// `new_backup_batch` with an injected clock.
 pub fn new_backup_batch_at(paths: &Paths, now: DateTime<Utc>) -> io::Result<PathBuf> {
-    let backups = paths.state_dir.join("backups");
+    let backups = backup_dir(paths);
     fs::create_dir_all(&backups)?;
     let base = batch_stamp(now);
     let mut stamp = base.clone();
@@ -140,7 +150,7 @@ pub fn log_change_at(
     fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(paths.state_dir.join("history.jsonl"))?
+        .open(history_file(paths))?
         .write_all(text.as_bytes())
 }
 

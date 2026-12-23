@@ -18,7 +18,7 @@
 //! writes, so the backup format keeps one owner.
 //! owned by card revert-history
 
-use crate::backup::atomic_write;
+use crate::backup::{atomic_write, backup_dir, history_file};
 use crate::paths::Paths;
 use crate::types::Tokens;
 use chrono::{LocalResult, NaiveDate, SecondsFormat, TimeZone, Utc};
@@ -121,16 +121,6 @@ fn token_cost(tokens: &Tokens, rates: Rates) -> f64 {
 /// Python `round(x, places)`: formatting to the decimal is the faithful port.
 fn py_round(value: f64, places: usize) -> f64 {
     format!("{value:.places$}").parse::<f64>().unwrap_or(value)
-}
-
-/// `history.jsonl` under the state dir.
-fn history_file(paths: &Paths) -> PathBuf {
-    paths.state_dir.join("history.jsonl")
-}
-
-/// `backups/` under the state dir.
-fn backup_dir(paths: &Paths) -> PathBuf {
-    paths.state_dir.join("backups")
 }
 
 // ---------- history ----------
