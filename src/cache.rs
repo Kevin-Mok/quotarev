@@ -25,7 +25,7 @@ use crate::usage::{self, RowPred};
 
 /// Bumped whenever the on-disk cache shape changes; a mismatch forces a
 /// full rebuild.
-pub const SCHEMA: u32 = 1;
+pub const SCHEMA: u32 = 2;
 
 /// Rows older than this are dropped; the loaders only look back 32 days.
 const WINDOW_MS: i64 = 32 * 86_400_000;
@@ -37,6 +37,20 @@ const RECONCILE_MS: i64 = 15_000;
 const KIMI_RECOUNT_MS: i64 = 86_400_000;
 /// Longest a writer waits for another process before continuing unlocked.
 const LOCK_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// One all-time Kimi row: the tokens and the database's own recorded cost.
+///
+/// The map has no time window, so a row that aged out of the 32-day cache still
+/// contributes both. `db_cost` is what the `session_message` row recorded, kept
+/// so [`crate::usage::kimi_all_time_from_map`] can reproduce the database-direct
+/// total instead of reporting zero.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KimiEntry {
+    /// Token counters recorded on the row.
+    pub tokens: Tokens,
+    /// Database `cost`, from the top-level field or `tokens.cost`.
+    pub db_cost: f64,
+}
 
 /// One `usage-cache.json` document.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -51,8 +65,8 @@ pub struct CacheFile {
     pub reconciled_ms: i64,
     /// Parsed rows inside the 32-day window.
     pub rows: Vec<UsageRow>,
-    /// All-time Kimi tokens by row id, so the total has no time window.
-    pub kimi_all_time: BTreeMap<String, Tokens>,
+    /// All-time Kimi tokens and cost by row id, so the total has no time window.
+    pub kimi_all_time: BTreeMap<String, KimiEntry>,
     /// When the Kimi map was last rebuilt.
     pub kimi_checked_ms: i64,
 }
@@ -140,14 +154,21 @@ fn full_rows(db: &Path, cutoff_ms: i64) -> Vec<UsageRow> {
     usage::read_rows(db, cutoff_ms, RowPred::All)
 }
 
-/// Rebuilds the all-time Kimi map: one entry per Kimi row id.
-fn kimi_map(db: &Path) -> BTreeMap<String, Tokens> {
+/// Rebuilds the all-time Kimi map: one entry per Kimi row id, with the tokens
+/// and the database cost the row recorded.
+fn kimi_map(db: &Path) -> BTreeMap<String, KimiEntry> {
     let mut map = BTreeMap::new();
     for row in usage::read_rows(db, i64::MIN, RowPred::KimiLike) {
         if row.model != usage::KIMI_MODEL {
             continue;
         }
-        map.insert(row.id.clone(), row.tokens.clone());
+        map.insert(
+            row.id.clone(),
+            KimiEntry {
+                tokens: row.tokens.clone(),
+                db_cost: row.cost,
+            },
+        );
     }
     map
 }

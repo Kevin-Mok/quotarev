@@ -14,6 +14,7 @@ use chrono::{DateTime, Timelike, Utc};
 use chrono_tz::America::Toronto;
 use rusqlite::{Connection, OpenFlags};
 
+use crate::cache::KimiEntry;
 use crate::types::{
     GoFlashUsage, OpenDesignUsage, RawFlags, Spend, Tokens, UsageRow, UsageWindow, Workload,
 };
@@ -549,21 +550,24 @@ fn kimi_spend_from_rows(rows: &[UsageRow]) -> Spend {
     acc.finish(&KIMI_RATES)
 }
 
-/// The all-time Kimi total from the cache's id-to-tokens map.
+/// The all-time Kimi total from the cache's id-to-entry map.
 ///
 /// The cache keeps one entry per Kimi row id so a row aged out of the 32-day
-/// window still counts. The map carries no database cost, so `db_cost` is zero;
-/// `cost_usd` is the list-rate cost of the summed tokens.
-pub fn kimi_all_time_from_map(map: &BTreeMap<String, Tokens>) -> Spend {
+/// window still counts. Each entry carries the tokens and the database's own
+/// `cost`, so `db_cost` and `cost_usd` match [`kimi_all_time`] rather than
+/// dropping the recorded cost.
+pub fn kimi_all_time_from_map(map: &BTreeMap<String, KimiEntry>) -> Spend {
     let mut tokens = zero_tokens();
-    for row in map.values() {
-        add_tokens(&mut tokens, row);
+    let mut db_cost = 0.0;
+    for entry in map.values() {
+        add_tokens(&mut tokens, &entry.tokens);
+        db_cost += entry.db_cost;
     }
     Spend {
         cost_usd: token_cost(&tokens, &KIMI_RATES),
         total_tokens: total_tokens(&tokens),
         steps: map.len() as i64,
-        db_cost: 0.0,
+        db_cost,
         tokens,
     }
 }

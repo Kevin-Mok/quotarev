@@ -74,10 +74,15 @@ fn go_flash_row(id: &str, created_ms: i64, input: i64) -> RawRow {
 }
 
 fn kimi_row(id: &str, created_ms: i64, input: i64) -> RawRow {
+    kimi_row_cost(id, created_ms, input, 0.0)
+}
+
+/// A Kimi row carrying the database's own recorded `cost`.
+fn kimi_row_cost(id: &str, created_ms: i64, input: i64, cost: f64) -> RawRow {
     let data = format!(
         "{{\"model\": {{\"providerID\": \"opencode-go\", \"id\": \"kimi-k3.1-pro\"}}, \
          \"tokens\": {{\"input\": {input}, \"output\": 100, \"reasoning\": 0, \
-         \"cache\": {{\"read\": 0, \"write\": 0}}}}, \"cost\": 0}}"
+         \"cache\": {{\"read\": 0, \"write\": 0}}}}, \"cost\": {cost}}}"
     );
     (id.to_string(), created_ms, created_ms, data)
 }
@@ -246,6 +251,64 @@ fn truncated_kimi_map_is_recounted_after_a_day() {
     cache::refresh(&fx.paths, now + 1000);
     let recounted = cache::read_cache(&fx.paths).expect("cache exists");
     assert_eq!(recounted.kimi_all_time.len(), 2, "Kimi map recounted");
+}
+
+/// Card `kimi-cost`: the all-time Kimi map keeps each row's recorded database
+/// cost, so a real `cost` on a Kimi row survives the cache round-trip.
+#[test]
+fn kimi_cost_survives_the_cache() {
+    let now = now_ms();
+    let fx = fixture("kimi-cost");
+    write_db(
+        &fx.paths.opencode_db,
+        &[kimi_row_cost("k1", now - 3_600_000, 1000, 0.25)],
+    );
+    let file = cache::refresh_all(&fx.paths, now);
+    assert_eq!(file.kimi_all_time.len(), 1, "one Kimi row in the map");
+
+    let cached_spend = usage::kimi_all_time_from_map(&file.kimi_all_time);
+    assert_eq!(
+        cached_spend.db_cost, 0.25,
+        "the recorded Kimi cost survives the cache"
+    );
+    assert_eq!(cached_spend.total_tokens, 1100, "1000 input + 100 output");
+    assert_eq!(
+        cached_spend.steps, 1,
+        "one step per Kimi row id in the map"
+    );
+    assert_eq!(
+        cached_spend,
+        usage::kimi_all_time(&fx.paths.opencode_db).expect("kimi all time is readable"),
+        "the cache-fed total equals the database-direct total"
+    );
+}
+
+/// Card `kimi-cost`: a cache written by the previous schema is rebuilt from
+/// scratch rather than mis-read.
+#[test]
+fn older_schema_cache_is_rebuilt() {
+    let now = now_ms();
+    let fx = fixture("kimi-cost-schema");
+    write_db(
+        &fx.paths.opencode_db,
+        &[kimi_row_cost("k1", now - 3_600_000, 1000, 0.25)],
+    );
+    std::fs::create_dir_all(&fx.paths.state_dir).expect("create state dir");
+    std::fs::write(
+        cache::cache_path(&fx.paths),
+        b"{\"schema\":1,\"db_path\":\"\",\"watermark_ms\":0,\"reconciled_ms\":0,\
+          \"rows\":[],\"kimi_all_time\":{\"k1\":{\"input\":1000}},\"kimi_checked_ms\":0}",
+    )
+    .expect("write schema 1 cache");
+
+    let file = cache::refresh_all(&fx.paths, now);
+    assert_eq!(file.schema, cache::SCHEMA, "the cache is rewritten at the new schema");
+    assert_eq!(file.kimi_all_time.len(), 1, "the Kimi map is rebuilt");
+    assert_eq!(
+        usage::kimi_all_time_from_map(&file.kimi_all_time).db_cost,
+        0.25,
+        "a schema mismatch cannot keep a stale token-only map"
+    );
 }
 
 /// `tests/golden/gen.py`'s `FIXTURE_NOW.timestamp()`.
