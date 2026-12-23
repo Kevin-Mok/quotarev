@@ -1065,6 +1065,132 @@ already declares `backup` and `snapshot`. Each is one worker.
   exits 0.
 - Commit: `feat(ai-pace-rs): finish the flag parser`
 
+## Cards added 2026-12-22 19:15: follow-ups that can run beside `wire`
+
+None of these touch `src/main.rs`, `tests/golden_cli.rs`, `src/watch.rs`,
+`src/context.rs` or `src/pace.rs`, which card `wire` may edit.
+
+### `split-render`
+
+- Goal: `src/render.rs` becomes a module directory with every file under 1000
+  lines and no behavior change.
+- Files: `ai-pace-rs/src/render.rs` moved to `ai-pace-rs/src/render/mod.rs`, new
+  files under `ai-pace-rs/src/render/`. Forbidden: everything else;
+  `src/lib.rs` must not change.
+- Contract: every public path stays, checked with
+  `grep -n '^pub ' ai-pace-rs/src/render.rs` before the move. Row assembly
+  (`assemble_rows`, `detail_lines`, `Assembled`, lane and window helpers) goes
+  to `src/render/rows.rs`, text helpers (`abbrev_ds`, `strip_ansi`, wrapping)
+  to `src/render/text.rs`, colors and painting to `src/render/style.rs`. Moved
+  items are `pub(super)` unless they were already `pub`. `mod.rs` declares the
+  submodules and imports what it uses.
+- RED then GREEN: RED: after the `git mv`, before imports are fixed, the crate
+  fails to compile. GREEN: `golden_render` checks 896 cases, `golden_mobile`
+  and `golden_state` pass, and `wc -l ai-pace-rs/src/render/*.rs` shows no file
+  at 1000 lines or more.
+- Done-check (unverified):
+  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_render --test golden_mobile && test -z "$(wc -l ai-pace-rs/src/render/*.rs | awk '$1 >= 1000 && $2 != "total"')"`
+  exits 0.
+- Commit: `refactor(ai-pace-rs): split the table renderer into a module directory`
+
+### `split-mobile`
+
+- Goal: `src/mobile.rs` becomes a module directory with every file under 1000
+  lines and no behavior change.
+- Files: `ai-pace-rs/src/mobile.rs` moved to `ai-pace-rs/src/mobile/mod.rs`, new
+  files under `ai-pace-rs/src/mobile/`. Forbidden: everything else;
+  `src/lib.rs` must not change.
+- Contract: every public path stays. Wrapping (`wrap_text`, `wrap_tokens`) goes
+  to `src/mobile/wrap.rs`, row assembly and card helpers to
+  `src/mobile/cards.rs`. Moved items are `pub(super)` unless already `pub`.
+- RED then GREEN: RED: compile failure after the `git mv`. GREEN:
+  `golden_mobile` passes 392 cases and `golden_render` checks 896; no file in
+  `ai-pace-rs/src/mobile/` reaches 1000 lines.
+- Done-check (unverified):
+  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_mobile --test golden_render && test -z "$(wc -l ai-pace-rs/src/mobile/*.rs | awk '$1 >= 1000 && $2 != "total"')"`
+  exits 0.
+- Commit: `refactor(ai-pace-rs): split the mobile renderer into a module directory`
+
+### `split-bench`
+
+- Goal: `src/bench.rs` becomes a module directory with every file under 1000
+  lines and no behavior change.
+- Files: `ai-pace-rs/src/bench.rs` moved to `ai-pace-rs/src/bench/mod.rs`, new
+  files under `ai-pace-rs/src/bench/`. Forbidden: everything else;
+  `src/lib.rs` must not change.
+- Contract: `ai_pace_rs::bench::build_kimi_bench` and
+  `ai_pace_rs::bench::render_kimi` keep their names and signatures; they are
+  called from `src/build.rs`, `src/render.rs` and `src/mobile.rs`, which you do
+  not edit. `render_kimi` and its helpers go to `src/bench/render.rs`; the
+  model-bench build stays in `mod.rs`.
+- RED then GREEN: RED: compile failure after the `git mv`. GREEN: `golden_state`
+  passes 28 cases, `golden_render` checks 896; no file in `ai-pace-rs/src/bench/`
+  reaches 1000 lines.
+- Done-check (unverified):
+  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_state --test golden_render && test -z "$(wc -l ai-pace-rs/src/bench/*.rs | awk '$1 >= 1000 && $2 != "total"')"`
+  exits 0.
+- Commit: `refactor(ai-pace-rs): split the model bench into a module directory`
+
+### `backup-accessors`
+
+- Goal: one place derives the backup and history paths.
+- Files: `ai-pace-rs/src/backup.rs`, `ai-pace-rs/src/history.rs`. Forbidden:
+  everything else.
+- Contract: `pub fn backup_dir(paths: &Paths) -> std::path::PathBuf` and
+  `pub fn history_file(paths: &Paths) -> std::path::PathBuf` in `backup.rs`;
+  every function in `backup.rs` uses them; `history.rs` calls them and no
+  longer builds those paths itself.
+- RED then GREEN: RED: `grep -c '"backups"' ai-pace-rs/src/history.rs` is above
+  zero. GREEN: it is zero and `backup` and `golden_history` pass.
+- Done-check (unverified):
+  `test "$(grep -c '"backups"' ai-pace-rs/src/history.rs)" -eq 0 && cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test backup --test golden_history`
+  exits 0.
+- Commit: `refactor(ai-pace-rs): derive backup paths in one place`
+
+### `free-quota-rows`
+
+- Goal: `detect_free_quota` computes from cached rows like every other loader.
+- Files: `ai-pace-rs/src/types.rs`, `ai-pace-rs/src/usage.rs`,
+  `ai-pace-rs/src/cache.rs`, `ai-pace-rs/src/quota.rs`,
+  `ai-pace-rs/tests/cache.rs`, `ai-pace-rs/tests/golden_quota.rs`. Forbidden:
+  everything else.
+- Contract: `UsageRow` gains `finish: Option<String>` and `error: String` (the
+  raw `data.error` text, empty when absent). `read_rows` returns every row
+  whose `data` is a JSON object, with zero tokens when `tokens` is missing;
+  it no longer drops tokenless rows. The cache schema becomes `3`; older caches
+  rebuild. `detect_free_quota` becomes `read_rows(db, since_ms, RowPred::All)`
+  followed by `detect_free_quota_from_rows(now, &rows)`, and that function
+  replaces its counters-only placeholder with the real verdict.
+- RED then GREEN: RED: on `tests/golden/fixtures/free-limit.db`,
+  `detect_free_quota_from_rows` on the rows differs from
+  `detect_free_quota(now, Some(db))`. GREEN: they are equal on every fixture
+  database, and every golden suite is green.
+- Done-check (unverified):
+  `cargo test --release --manifest-path ai-pace-rs/Cargo.toml --test golden_quota --test golden_usage --test cache --test types_roundtrip`
+  exits 0.
+- Commit: `feat(ai-pace-rs): compute free-flash quota from cached rows`
+
+### `docs-ai-pace-rs`
+
+- Goal: `docs/ai-pace-rs.md` describes the system as built, not as planned.
+- Files: `ai-pace-rs/docs/ai-pace-rs.md` at the repo path
+  `docs/ai-pace-rs.md` only. Forbidden: everything else.
+- Contract: the first paragraph after the title is a plain-language overview.
+  Sections, each checked against the code it names: build and install;
+  benchmark and budgets; how a frame is built (refresher thread every 30 s with
+  `quota-axi --json --max-age 30s`, then `cache::refresh_all`, the `_from_rows`
+  loaders, `build`, `render`); cache layout under `~/.cache/ai-pace-rs/`; the
+  `AI_PACE_RS_*` seams as a table with defaults from `src/paths.rs`; the
+  write-flag guard; known gaps; the Python baseline pin with `gen.py --check`
+  and `gen.py --write`. Read `src/paths.rs`, `src/cache.rs`, `src/snapshot.rs`
+  and `src/claude.rs` for the names. List only flags that appear in the help
+  text of `src/args.rs`. For behavior that lives in the not-yet-merged `wire`
+  card, link to `plans/ai-pace-rs.md` instead of describing it.
+- Done-check (unverified):
+  `test $(grep -c '^## ' docs/ai-pace-rs.md) -ge 7 && grep -q 'AI_PACE_RS_HOME' docs/ai-pace-rs.md && grep -q 'usage-cache.json' docs/ai-pace-rs.md && grep -q 'max-age 30s' docs/ai-pace-rs.md`
+  exits 0.
+- Commit: `docs(ai-pace-rs): describe the caches, seams and frame path`
+
 ## Checklist
 
 - [x] Record `git status --short` and the sha256 of the three Python sources
