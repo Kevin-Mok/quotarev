@@ -47,7 +47,8 @@ fn env_dimension(name: &str) -> i64 {
 
 /// `os.get_terminal_size()` on fd 1: `(columns, lines)`, or `None` when stdout
 /// is not a terminal (Python raises `OSError`/`ValueError` there).
-fn ioctl_size() -> Option<(u16, u16)> {
+/// `TIOCGWINSZ` on fd 1, `None` when stdout is not a terminal.
+pub fn ioctl_size() -> Option<(u16, u16)> {
     // SAFETY: `winsize` is a plain C struct; TIOCGWINSZ only writes into it.
     let mut winsize: libc::winsize = unsafe { std::mem::zeroed() };
     let result = unsafe { libc::ioctl(libc::STDOUT_FILENO, libc::TIOCGWINSZ, &mut winsize) };
@@ -60,11 +61,17 @@ fn ioctl_size() -> Option<(u16, u16)> {
 
 /// Python `terminal_size()`: `(columns, lines)`, each at least 1.
 pub fn terminal_size() -> (u16, u16) {
+    terminal_size_from(ioctl_size())
+}
+
+/// The Python `terminal_size()` decision for a given ioctl result: the
+/// environment first, then the ioctl pair, then `(120, 24)` per dimension.
+pub fn terminal_size_from(ioctl_size: Option<(u16, u16)>) -> (u16, u16) {
     let mut columns = env_dimension("COLUMNS");
     let mut lines = env_dimension("LINES");
 
     if columns <= 0 || lines <= 0 {
-        let (ioctl_columns, ioctl_lines) = ioctl_size().unwrap_or((0, 0));
+        let (ioctl_columns, ioctl_lines) = ioctl_size.unwrap_or((0, 0));
         if columns <= 0 {
             columns = if ioctl_columns > 0 {
                 i64::from(ioctl_columns)
