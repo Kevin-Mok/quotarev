@@ -25,12 +25,12 @@ use crate::watch;
 
 /// The files that feed the release build. `target/` is deliberately excluded;
 /// its mtimes change on every build and would trigger an endless reload.
-const EXTRA_SOURCES: [&str; 2] = ["ai-pace-rust/Cargo.toml", "ai-pace-rust/Cargo.lock"];
+const EXTRA_SOURCES: [&str; 2] = ["Cargo.toml", "Cargo.lock"];
 
-/// Newest mtime among `ai-pace-rust/src/**` and the Cargo manifests, if the
+/// Newest mtime among `src/**` and the Cargo manifests, if the
 /// source tree exists.
 pub fn newest_source_mtime(repo: &Path) -> Option<SystemTime> {
-    let root = repo.join("ai-pace-rust/src");
+    let root = repo.join("src");
     let mut newest = None;
     visit(&root, &mut newest);
     for rel in EXTRA_SOURCES {
@@ -81,12 +81,12 @@ impl ReloadPlan {
             return None;
         }
         let install = paths.home.join(".local/bin/ai-pace-rust");
-        let script = build_script(&paths.lc);
-        if !install.is_file() || !script.is_file() || !paths.lc.join("ai-pace-rust/src").is_dir() {
+        let script = build_script(&paths.src_root);
+        if !install.is_file() || !script.is_file() || !paths.src_root.join("src").is_dir() {
             return None;
         }
         Some(Self {
-            repo: paths.lc.clone(),
+            repo: paths.src_root.clone(),
             install,
             log: paths.state_dir.join("reload-build.log"),
         })
@@ -98,7 +98,7 @@ impl ReloadPlan {
 }
 
 fn build_script(repo: &Path) -> PathBuf {
-    repo.join("scripts/executable_ai-pace-rust-build")
+    repo.join("scripts/ai-pace-rust-build")
 }
 
 #[derive(Default)]
@@ -180,7 +180,6 @@ fn build(plan: &ReloadPlan) -> Result<(), String> {
     let status = Command::new(&script)
         .arg("--plain")
         .current_dir(&plan.repo)
-        .env("AI_PACE_RUST_LC", &plan.repo)
         .stdin(Stdio::null())
         .stdout(Stdio::from(
             file.try_clone().map_err(|err| err.to_string())?,

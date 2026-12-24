@@ -39,6 +39,7 @@ fn fixture(tag: &str) -> Fixture {
     let paths = Paths {
         home: dir.clone(),
         lc: dir.join("linux-config"),
+        src_root: dir.join("src-root"),
         state_dir: state,
         opencode_db: db,
         claude_projects: dir.join("claude-projects"),

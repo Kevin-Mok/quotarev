@@ -43,22 +43,22 @@ fn nudge_after(path: &Path, after: SystemTime) {
 
 fn fake_repo(tag: &str) -> (PathBuf, PathBuf) {
     let root = temp_root(tag);
-    let repo = root.join("linux-config");
-    write(&repo.join("ai-pace-rust/src/lib.rs"), "pub fn one() {}\n");
+    let repo = root.join("checkout");
+    write(&repo.join("src/lib.rs"), "pub fn one() {}\n");
     write(
-        &repo.join("ai-pace-rust/Cargo.toml"),
+        &repo.join("Cargo.toml"),
         "[package]\nname = \"fake\"\n",
     );
     // Keep a decoy newer file in target/: it must never trigger a reload.
-    write(&repo.join("ai-pace-rust/target/release/stamp"), "x\n");
+    write(&repo.join("target/release/stamp"), "x\n");
     let install = root.join(".local/bin/ai-pace-rust");
     write(&install, "#!/bin/sh\nexit 0\n");
-    let script = repo.join("scripts/executable_ai-pace-rust-build");
+    let script = repo.join("scripts/ai-pace-rust-build");
     write(
         &script,
         &format!(
             "#!/bin/sh\ncp '{}' '{}.new' && mv '{}.new' '{}' && touch -d '2030-01-01' '{}'\n",
-            repo.join("ai-pace-rust/src/lib.rs").display(),
+            repo.join("src/lib.rs").display(),
             install.display(),
             install.display(),
             install.display(),
@@ -76,14 +76,14 @@ fn fake_repo(tag: &str) -> (PathBuf, PathBuf) {
 fn newest_source_mtime_ignores_the_build_directory() {
     let (repo, _) = fake_repo("scan");
     let newest = newest_source_mtime(&repo).expect("sources exist");
-    let target = repo.join("ai-pace-rust/target/release/stamp");
+    let target = repo.join("target/release/stamp");
     let target_mtime = UNIX_EPOCH + Duration::from_secs(2_000_000_000);
     set_mtime(&target, target_mtime);
     assert!(newest < target_mtime, "target/ must not be scanned");
     // The Cargo manifest counts as a source input.
-    let manifest = repo.join("ai-pace-rust/Cargo.toml");
+    let manifest = repo.join("Cargo.toml");
     let manifest_mtime = fs::metadata(&manifest).unwrap().modified().unwrap();
-    let src_mtime = fs::metadata(repo.join("ai-pace-rust/src/lib.rs"))
+    let src_mtime = fs::metadata(repo.join("src/lib.rs"))
         .unwrap()
         .modified()
         .unwrap();
@@ -103,7 +103,7 @@ fn monitor_builds_then_hands_back_the_installed_binary_with_the_same_argv() {
     let monitor = ReloadMonitor::spawn(plan, Duration::from_millis(20), argv.clone());
 
     let baseline = fs::metadata(&install).unwrap().modified().unwrap();
-    nudge_after(&repo.join("ai-pace-rust/src/lib.rs"), baseline);
+    nudge_after(&repo.join("src/lib.rs"), baseline);
 
     let deadline = Instant::now() + Duration::from_secs(5);
     let mut polled = None;
@@ -134,7 +134,8 @@ fn reload_env_flag_turns_the_monitor_off() {
     let home = repo.parent().unwrap();
     let paths = Paths {
         home: home.to_path_buf(),
-        lc: repo.clone(),
+        lc: home.join("linux-config"),
+        src_root: repo.clone(),
         state_dir: home.join("cache"),
         opencode_db: home.join("opencode.db"),
         claude_projects: home.join("claude"),

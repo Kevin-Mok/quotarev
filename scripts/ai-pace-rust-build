@@ -27,28 +27,7 @@ EOF
     ;;
 esac
 
-# Find the repository root from either scripts/ or the installed ~/scripts copy.
-find_repo() {
-  local dir="${AI_PACE_RUST_LC:-}"
-  if [ -n "${dir}" ] && [ -f "${dir}/ai-pace-rust/Cargo.toml" ]; then
-    printf '%s\n' "${dir}"
-    return 0
-  fi
-  dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-  while [ "${dir}" != "/" ]; do
-    if [ -f "${dir}/ai-pace-rust/Cargo.toml" ]; then
-      printf '%s\n' "${dir}"
-      return 0
-    fi
-    dir=$(dirname -- "${dir}")
-  done
-  return 1
-}
-
-repo=$(find_repo) || {
-  printf '❌ error: cannot find ai-pace-rust/Cargo.toml; run this from the linux-config repository\n' >&2
-  exit 1
-}
+repo=$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/.." && pwd)
 dest="${HOME:?HOME must be set}/.local/bin/ai-pace-rust"
 
 if [ "${plain}" -eq 1 ]; then
@@ -57,12 +36,12 @@ else
   printf '🔨 building ai-pace-rust (release) — Cargo prints progress, then the binary installs to ~/.local/bin\n'
 fi
 
-if ! cargo build --release --manifest-path "${repo}/ai-pace-rust/Cargo.toml"; then
+if ! cargo build --release --manifest-path "${repo}/Cargo.toml"; then
   printf '❌ error: cargo build failed; nothing was installed\n' >&2
   exit 1
 fi
 
-built="${repo}/ai-pace-rust/target/release/ai-pace-rust"
+built="${repo}/target/release/ai-pace-rust"
 if [ ! -x "${built}" ]; then
   printf '❌ error: %s is missing after the build\n' "${built}" >&2
   exit 1

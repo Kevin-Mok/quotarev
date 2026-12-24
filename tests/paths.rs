@@ -11,6 +11,7 @@ static ENV_LOCK: Mutex<()> = Mutex::new(());
 const SEAMS: &[&str] = &[
     "AI_PACE_RUST_HOME",
     "AI_PACE_RUST_LC",
+    "AI_PACE_RUST_SRC",
     "AI_PACE_RUST_STATE_DIR",
     "AI_PACE_RUST_OPENCODE_DB",
     "AI_PACE_RUST_CLAUDE_PROJECTS",
@@ -37,6 +38,7 @@ fn from_env_reads_overrides() {
 
     env::set_var("AI_PACE_RUST_HOME", &home);
     env::set_var("AI_PACE_RUST_LC", &lc);
+    env::set_var("AI_PACE_RUST_SRC", "/tmp/ocr-src");
     env::set_var("AI_PACE_RUST_STATE_DIR", "/tmp/ocr-state");
     env::set_var("AI_PACE_RUST_OPENCODE_DB", "/tmp/ocr/opencode.db");
     env::set_var("AI_PACE_RUST_CLAUDE_PROJECTS", "/tmp/ocr/projects");
@@ -50,6 +52,7 @@ fn from_env_reads_overrides() {
 
     assert_eq!(paths.home, home);
     assert_eq!(paths.lc, lc);
+    assert_eq!(paths.src_root, PathBuf::from("/tmp/ocr-src"));
     assert_eq!(paths.state_dir, PathBuf::from("/tmp/ocr-state"));
     assert_eq!(paths.opencode_db, PathBuf::from("/tmp/ocr/opencode.db"));
     assert_eq!(paths.claude_projects, PathBuf::from("/tmp/ocr/projects"));
@@ -86,6 +89,7 @@ fn fallback_chain_matches_python_constants() {
 
     assert_eq!(paths.home, home);
     assert_eq!(paths.lc, home.join("linux-config"));
+    assert_eq!(paths.src_root, PathBuf::from(env!("CARGO_MANIFEST_DIR")));
     assert_eq!(paths.state_dir, home.join(".cache/ai-pace-rust"));
     assert_eq!(
         paths.opencode_db,

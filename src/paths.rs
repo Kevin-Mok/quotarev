@@ -12,6 +12,8 @@ use std::path::{Path, PathBuf};
 pub struct Paths {
     pub home: PathBuf,
     pub lc: PathBuf,
+    /// Checkout that `--watch` rebuilds from; defaults to where this binary was compiled.
+    pub src_root: PathBuf,
     pub state_dir: PathBuf,
     pub opencode_db: PathBuf,
     pub claude_projects: PathBuf,
@@ -34,6 +36,8 @@ impl Paths {
             .or_else(|| env_path("HOME"))
             .unwrap_or_else(|| PathBuf::from("/"));
         let lc = env_path("AI_PACE_RUST_LC").unwrap_or_else(|| home.join("linux-config"));
+        let src_root = env_path("AI_PACE_RUST_SRC")
+            .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")));
         let state_dir =
             env_path("AI_PACE_RUST_STATE_DIR").unwrap_or_else(|| home.join(".cache/ai-pace-rust"));
         let opencode_db = env_path("AI_PACE_RUST_OPENCODE_DB")
@@ -64,6 +68,7 @@ impl Paths {
             opencode_db,
             state_dir,
             lc,
+            src_root,
             home,
         }
     }

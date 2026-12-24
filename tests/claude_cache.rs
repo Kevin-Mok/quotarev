@@ -19,6 +19,7 @@ fn paths_for(projects: &Path, state: &Path) -> Paths {
     Paths {
         home: home.clone(),
         lc: home.join("linux-config"),
+        src_root: home.join("src-root"),
         state_dir: state.to_path_buf(),
         opencode_db: home.join(".local/share/opencode/opencode.db"),
         claude_projects: projects.to_path_buf(),
