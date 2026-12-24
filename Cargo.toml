@@ -3,6 +3,9 @@ name = "ai-pace-rust"
 version = "0.1.0"
 edition = "2021"
 publish = false
+description = "Fast terminal dashboard for AI coding subscription quotas and pacing"
+license = "MIT"
+repository = "https://github.com/Kevin-Mok/ai-pace-rust"
 
 [lib]
 name = "ai_pace_rust"

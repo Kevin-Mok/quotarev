@@ -12,12 +12,12 @@ name, its own state directory and its own environment seams.
 Run from the repository root:
 
 ```sh
-scripts/executable_ai-pace-rust-build
+scripts/ai-pace-rust-build
 ```
 
-The script runs `cargo build --release --manifest-path ai-pace-rust/Cargo.toml`,
+The script runs `cargo build --release`,
 then installs the result with `install -m 0755
-ai-pace-rust/target/release/ai-pace-rust ~/.local/bin/ai-pace-rust`. Rebuilding is
+target/release/ai-pace-rust ~/.local/bin/ai-pace-rust`. Rebuilding is
 incremental, the installed copy is replaced in place, and the Python `ai-pace`
 binary is untouched. Exit 0 means the binary is installed; exit 1 means a build
 or install error.
@@ -25,7 +25,7 @@ or install error.
 The crate also builds and tests directly:
 
 ```sh
-cargo test --release --manifest-path ai-pace-rust/Cargo.toml
+cargo test --release
 ```
 
 That suite is the parity gate: golden CLI, render, state and cache cases must
@@ -49,10 +49,10 @@ argparse prefix abbreviations such as `--js` are rejected.
 ## Benchmark and budgets
 
 ```sh
-scripts/executable_ai-pace-rust-bench            # 10 runs after 1 warmup
-scripts/executable_ai-pace-rust-bench --runs 3   # quicker pass
-scripts/executable_ai-pace-rust-bench --json     # machine result on stdout
-scripts/executable_ai-pace-rust-bench --plain    # ASCII output
+scripts/ai-pace-rust-bench            # 10 runs after 1 warmup
+scripts/ai-pace-rust-bench --runs 3   # quicker pass
+scripts/ai-pace-rust-bench --json     # machine result on stdout
+scripts/ai-pace-rust-bench --plain    # ASCII output
 ```
 
 The script prints the load average first, warns when it exceeds 6, and still
@@ -126,9 +126,9 @@ alternate screen and exits 130; normal completion exits 0.
 
 `src/reload.rs` gives the Rust watch Python's `check_reload` behaviour without a
 script to re-exec. A monitor thread compares the newest mtime under
-`ai-pace-rust/src/**` plus `Cargo.toml`/`Cargo.lock` against the installed
+`src/**` plus `Cargo.toml`/`Cargo.lock` against the installed
 `~/.local/bin/ai-pace-rust`. When the source is newer it silently runs
-`scripts/executable_ai-pace-rust-build` with its output appended to
+`scripts/ai-pace-rust-build` with its output appended to
 `~/.cache/ai-pace-rust/reload-build.log`, and hands the fresh binary's argv back
 to the watch loop, which leaves the alternate screen and re-execs with the same
 arguments before the next frame. Nothing is printed on the dashboard: the old
@@ -188,7 +188,8 @@ first, then the Python alias when one exists, then the same default as
 | Variable | Default |
 | --- | --- |
 | `AI_PACE_RUST_HOME` | `$HOME` |
-| `AI_PACE_RUST_LC` | `$HOME/linux-config` |
+| `AI_PACE_RUST_LC` (dotfiles checkout holding config sources) | `$HOME/linux-config` |
+| `AI_PACE_RUST_SRC` (checkout that `--watch` rebuilds from) | where the binary was compiled |
 | `AI_PACE_RUST_STATE_DIR` | `$HOME/.cache/ai-pace-rust` |
 | `AI_PACE_RUST_OPENCODE_DB` (alias `AI_PACE_OPENCODE_DB`) | `$HOME/.local/share/opencode/opencode.db` |
 | `AI_PACE_RUST_CLAUDE_PROJECTS` (alias `AI_PACE_CLAUDE_PROJECTS`) | `$HOME/.claude/projects` |
@@ -231,20 +232,26 @@ passes the guard.
 
 ## Python baseline pin
 
+The Python original is not in this repository. `gen.py` and `gen_write.py` read it
+from `AI_PACE_PY_ROOT`, default `~/linux-config`, a checkout of
+[ai-cli-workflow](https://github.com/Kevin-Mok/ai-cli-workflow). As of 2026-12-23
+both `--check` commands report drift, because Python `ai-pace` changed after the
+fixtures were pinned. `cargo test` uses the committed fixtures and needs no Python.
+
 The Rust goldens are generated from the Python sources and pinned by hash, so
 the port cannot drift silently while `ai-pace` is edited:
 
-- `ai-pace-rust/tests/golden/BASELINE.json` records the sha256 of
+- `tests/golden/BASELINE.json` records the sha256 of
   `dot_local/bin/executable_ai-pace`, `ai_pace_benchmark.py` and
   `ai_pace_history.py`.
-- `python3 ai-pace-rust/tests/golden/gen.py --check` exits 2 when a pinned
+- `python3 tests/golden/gen.py --check` exits 2 when a pinned
   source hash changed, 1 when a fixture differs, and 0 with `golden files
   match` otherwise.
-- `python3 ai-pace-rust/tests/golden/gen_write.py --check` does the same for the
+- `python3 tests/golden/gen_write.py --check` does the same for the
   write-path file trees in `write_cases.jsonl`.
 - After an intended Python change, run
-  `python3 ai-pace-rust/tests/golden/gen.py --write` and
-  `python3 ai-pace-rust/tests/golden/gen_write.py --write`, review the fixture
+  `python3 tests/golden/gen.py --write` and
+  `python3 tests/golden/gen_write.py --write`, review the fixture
   diff, then re-run both `--check` commands and the Cargo suite.
 
 Run the checks in a clean worktree: the main checkout may carry another
