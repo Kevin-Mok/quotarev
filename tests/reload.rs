@@ -150,6 +150,8 @@ fn reload_env_flag_turns_the_monitor_off() {
     };
     // `fake_repo` already installs under `home/.local/bin`, matching
     // `from_paths`.
+    // The bench script runs this suite with reload already disabled.
+    std::env::remove_var("AI_PACE_RUST_RELOAD");
     assert!(ReloadPlan::from_paths(&paths).is_some());
     std::env::set_var("AI_PACE_RUST_RELOAD", "0");
     assert!(ReloadPlan::from_paths(&paths).is_none());
