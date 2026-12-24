@@ -5,7 +5,7 @@
 //! 2026-12-22: `--watch 0`, `--watch abc`, `--mobile --wide`, `--watch --once`,
 //! `--bogus`, `--model` with no value. Every case below asserts those shapes.
 
-use ai_pace_rust::args::{help, parse, ArgError, Args, DEFAULT_WATCH_SECONDS};
+use quotarev::args::{help, parse, ArgError, Args, DEFAULT_WATCH_SECONDS};
 use std::env;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -79,9 +79,9 @@ fn bare_optional_values_use_pythons_constants() {
 
     let _guard = ENV_LOCK.lock().unwrap_or_else(|err| err.into_inner());
     let home = PathBuf::from("/tmp/args-test-home");
-    env::set_var("AI_PACE_RUST_HOME", &home);
+    env::set_var("QUOTAREV_HOME", &home);
     let args = parsed(&["--export-history"]);
-    env::remove_var("AI_PACE_RUST_HOME");
+    env::remove_var("QUOTAREV_HOME");
 
     assert_eq!(
         args.export_history,
@@ -153,14 +153,14 @@ fn error_text_starts_with_the_program_and_error_tag() {
     assert_eq!(
         err.report(),
         format!(
-            "{}\nai-pace-rust: error: {}\n",
-            ai_pace_rust::args::USAGE,
+            "{}\nquotarev: error: {}\n",
+            quotarev::args::USAGE,
             err.message
         )
     );
     assert_eq!(
         err.to_string(),
-        "ai-pace-rust: error: unrecognized arguments: --bogus"
+        "quotarev: error: unrecognized arguments: --bogus"
     );
 }
 
@@ -245,7 +245,7 @@ fn help_lists_every_flag_with_the_one_second_default() {
         !text.contains("default 5 seconds"),
         "help() keeps Python's 5s default"
     );
-    assert!(text.contains("ai-pace-rust --watch"));
+    assert!(text.contains("quotarev --watch"));
     assert!(
         !text.contains("ai-pace --"),
         "help() still names the Python binary"

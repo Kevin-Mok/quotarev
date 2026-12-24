@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Golden-fixture generator for ai-pace-rust.
+"""Golden-fixture generator for quotarev.
 
 Regenerates every read-path fixture from the Python ai-pace sources:
 
-    python3 ai-pace-rust/tests/golden/gen.py --write
-    python3 ai-pace-rust/tests/golden/gen.py --check
+    python3 quotarev/tests/golden/gen.py --write
+    python3 quotarev/tests/golden/gen.py --check
 
 --write rewrites the fixtures here. --check regenerates them in memory and
 compares to the committed files: it exits 2 when BASELINE.json is missing or the

@@ -1,4 +1,4 @@
-# Golden fixtures for ai-pace-rust
+# Golden fixtures for quotarev
 
 `gen.py` builds every read-path golden file from the Python spec (`dot_local/bin/executable_ai-pace`,
 `ai_pace_benchmark.py`, `ai_pace_history.py`) and the lane test helpers in `tests/test_ai_pace_lanes.py`.

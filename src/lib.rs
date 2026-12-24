@@ -1,4 +1,4 @@
-//! ai-pace-rust: Rust port of the ai-pace dashboard and machine interfaces.
+//! quotarev: Rust port of the ai-pace dashboard and machine interfaces.
 //! owned by card scaffold
 
 pub mod apply;

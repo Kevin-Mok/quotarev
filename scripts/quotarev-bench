@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Benchmark ai-pace-rust against the production Python ai-pace and gate on the
+# Benchmark quotarev against the production Python ai-pace and gate on the
 # acceptance budgets in plans/ai-pace-rust.md.
 #
 # Both Python commands write live Python state exactly as the running 5-second
 # dashboards do; they are not read-only. The Rust binary only writes under
-# ~/.cache/ai-pace-rust.
+# ~/.cache/quotarev.
 #
-# usage: ai-pace-rust-bench [--runs N] [--json] [--plain]
+# usage: quotarev-bench [--runs N] [--json] [--plain]
 set -u -o pipefail
 
 # The watch probes must never rebuild mid-measurement when the sources happen to
 # be newer than the installed binary.
-export AI_PACE_RUST_RELOAD=0
+export QUOTAREV_RELOAD=0
 
 RUNS=10
 JSON=0
@@ -20,9 +20,9 @@ plain=0
 
 usage() {
   cat <<'EOF'
-usage: ai-pace-rust-bench [--runs N] [--json] [--plain]
+usage: quotarev-bench [--runs N] [--json] [--plain]
 
-Time ai-pace-rust against ai-pace and assert the plan budgets.
+Time quotarev against ai-pace and assert the plan budgets.
 
   --runs N   hyperfine runs after 1 warmup (default 10)
   --json     machine-readable result on stdout; progress stays on stderr
@@ -86,25 +86,25 @@ if [ "${#missing[@]}" -gt 0 ]; then
 fi
 
 PY_BIN=$(command -v ai-pace || true)
-RS_BIN=$(command -v ai-pace-rust || true)
+RS_BIN=$(command -v quotarev || true)
 if [ -z "${PY_BIN}" ]; then
   err "❌ error: ai-pace is not on PATH; install it or add ~/.local/bin"
   exit 1
 fi
 if [ -z "${RS_BIN}" ]; then
-  err "❌ error: ai-pace-rust is not on PATH; run scripts/ai-pace-rust-build first"
+  err "❌ error: quotarev is not on PATH; run scripts/quotarev-build first"
   exit 1
 fi
 
 repo=$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/.." && pwd)
-STATE_DIR="${AI_PACE_RUST_STATE_DIR:-${HOME:?HOME must be set}/.cache/ai-pace-rust}"
+STATE_DIR="${QUOTAREV_STATE_DIR:-${HOME:?HOME must be set}/.cache/quotarev}"
 SNAPSHOT="${STATE_DIR}/quota-snapshot.json"
 USAGE_CACHE="${STATE_DIR}/usage-cache.json"
 
 load=$(cut -d' ' -f1 /proc/loadavg)
 cores=$(nproc)
 
-tmp=$(mktemp -d "${TMPDIR:-/tmp}/ai-pace-rust-bench.XXXXXX")
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/quotarev-bench.XXXXXX")
 trap 'rm -rf "${tmp}"' EXIT
 results="${tmp}/results.tsv"
 : > "${results}"
@@ -152,7 +152,7 @@ measure_pair() { # id check budget py-command rs-command [setup]
   local args=(--style none --warmup 1 --runs "${RUNS}" --ignore-failure
               --export-json "${tmp}/${id}.json"
               -n "ai-pace ${check}" "${pycmd}"
-              -n "ai-pace-rust ${check}" "${rscmd}")
+              -n "quotarev ${check}" "${rscmd}")
   [ -n "${setup}" ] && args+=(--setup "${setup}")
   say "⏳ ${id} ${check} · ${RUNS} ${run_word} after 1 warmup"
   if ! heartbeat "${id}" hyperfine "${args[@]}" >/dev/null 2>"${tmp}/${id}.err"; then
@@ -162,7 +162,7 @@ measure_pair() { # id check budget py-command rs-command [setup]
   rs=$(ms_of "${tmp}/${id}.json" 1)
   py=$(ms_of "${tmp}/${id}.json" 0)
   if [ -z "${rs}" ]; then
-    note="no ai-pace-rust timing captured (non-zero exit or hyperfine error)"
+    note="no quotarev timing captured (non-zero exit or hyperfine error)"
   fi
   add_row "${id}" "${check}" "${rs}" "${py}" "${budget}" "" "" "${note}"
 }
@@ -175,13 +175,13 @@ if [ "${JSON}" -eq 1 ]; then
   fi
 else
   if [ "${plain}" -eq 1 ]; then
-    printf 'ai-pace-rust bench · %s %s after 1 warmup · load %s on %s cores\n' \
+    printf 'quotarev bench · %s %s after 1 warmup · load %s on %s cores\n' \
       "${RUNS}" "${run_word}" "${load}" "${cores}"
     if python3 -c "import sys; sys.exit(0 if float('${load}') > 6 else 1)"; then
       printf 'warning: load above 6: timings are upper bounds; the budgets are still asserted\n'
     fi
   else
-    printf '🏁 ai-pace-rust bench · %s %s after 1 warmup · load %s on %s cores\n' \
+    printf '🏁 quotarev bench · %s %s after 1 warmup · load %s on %s cores\n' \
       "${RUNS}" "${run_word}" "${load}" "${cores}"
     if python3 -c "import sys; sys.exit(0 if float('${load}') > 6 else 1)"; then
       printf '⚠️ load above 6: timings are upper bounds; the budgets are still asserted\n'
@@ -195,9 +195,9 @@ else
 fi
 
 # Warm the Rust caches once; A1 then measures the warm path.
-say "⏳ warming ai-pace-rust caches"
+say "⏳ warming quotarev caches"
 if ! "${RS_BIN}" --json >/dev/null 2>"${tmp}/warm.err"; then
-  say "⚠️ ai-pace-rust --json exited non-zero: $(tail -n 1 "${tmp}/warm.err")"
+  say "⚠️ quotarev --json exited non-zero: $(tail -n 1 "${tmp}/warm.err")"
   say "⚠️ until card wire lands, the Rust timings below cannot pass"
 fi
 
@@ -410,7 +410,7 @@ if as_json:
     print(json.dumps(payload, indent=2, sort_keys=True))
     raise SystemExit(0 if not failed else 1)
 
-table = [("ID", "Check", "ai-pace-rust", "ai-pace", "Budget", "Result")]
+table = [("ID", "Check", "quotarev", "ai-pace", "Budget", "Result")]
 for row, verdict in zip(rows, verdicts):
     if plain:
         result = {"pass": "pass", "fail": "fail", "info": "info",

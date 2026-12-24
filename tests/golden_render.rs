@@ -7,7 +7,7 @@
 //! printed, and the moment those modules stop being stubs the same cases run
 //! and must match, so the skip can never quietly outlive its dependency.
 //!
-//! The test never touches live user data: every `AI_PACE_RUST_*` path points into
+//! The test never touches live user data: every `QUOTAREV_*` path points into
 //! a temporary directory and the only files it reads are the golden fixtures and
 //! the card-owned module sources used for that stub check.
 
@@ -18,15 +18,15 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 
-use ai_pace_rust::render::{render, render_wide};
-use ai_pace_rust::types::State;
+use quotarev::render::{render, render_wide};
+use quotarev::types::State;
 
 /// Points every configurable path at a fresh temporary directory.
 fn isolate_environment() -> PathBuf {
     let root = common::temp_home("render");
-    std::env::set_var("AI_PACE_RUST_HOME", &root);
-    std::env::set_var("AI_PACE_RUST_STATE_DIR", root.join("state"));
-    std::env::set_var("AI_PACE_RUST_OPENCODE_DB", root.join("opencode.db"));
+    std::env::set_var("QUOTAREV_HOME", &root);
+    std::env::set_var("QUOTAREV_STATE_DIR", root.join("state"));
+    std::env::set_var("QUOTAREV_OPENCODE_DB", root.join("opencode.db"));
     root
 }
 

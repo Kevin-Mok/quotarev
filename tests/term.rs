@@ -12,7 +12,7 @@
 //! result, never by swapping fd 1: doing that under the test harness's output
 //! capture raced and panicked inside libtest.
 
-use ai_pace_rust::term::{ioctl_size, terminal_size, terminal_size_from};
+use quotarev::term::{ioctl_size, terminal_size, terminal_size_from};
 use std::env;
 use std::sync::{Mutex, MutexGuard};
 

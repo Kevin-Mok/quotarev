@@ -15,25 +15,25 @@ use chrono::{DateTime, NaiveDateTime, TimeZone, Utc};
 use chrono_tz::Tz;
 use serde_json::{Map, Value};
 
-use ai_pace_rust::apply;
-use ai_pace_rust::args::{self, Args};
-use ai_pace_rust::bench;
-use ai_pace_rust::build::{build, BuildInputs};
-use ai_pace_rust::cache;
-use ai_pace_rust::claude;
-use ai_pace_rust::context;
-use ai_pace_rust::history;
-use ai_pace_rust::mobile;
-use ai_pace_rust::pace;
-use ai_pace_rust::paths::Paths;
-use ai_pace_rust::quota;
-use ai_pace_rust::reload;
-use ai_pace_rust::render;
-use ai_pace_rust::snapshot;
-use ai_pace_rust::term;
-use ai_pace_rust::types::{FreeFlash, Roles, State, UsageData};
-use ai_pace_rust::usage;
-use ai_pace_rust::watch;
+use quotarev::apply;
+use quotarev::args::{self, Args};
+use quotarev::bench;
+use quotarev::build::{build, BuildInputs};
+use quotarev::cache;
+use quotarev::claude;
+use quotarev::context;
+use quotarev::history;
+use quotarev::mobile;
+use quotarev::pace;
+use quotarev::paths::Paths;
+use quotarev::quota;
+use quotarev::reload;
+use quotarev::render;
+use quotarev::snapshot;
+use quotarev::term;
+use quotarev::types::{FreeFlash, Roles, State, UsageData};
+use quotarev::usage;
+use quotarev::watch;
 
 /// Exit code for a refused write flag when no Rust home is configured.
 const WRITE_GUARD_EXIT: u32 = 2;
@@ -115,7 +115,7 @@ fn parse_at(text: &str) -> Option<Clock> {
 
 fn run(args: &Args) -> u32 {
     if needs_home(args) && !home_is_set() {
-        eprintln!("ai-pace-rust: write flags need AI_PACE_RUST_HOME until switch-over");
+        eprintln!("quotarev: write flags need QUOTAREV_HOME until switch-over");
         return WRITE_GUARD_EXIT;
     }
 
@@ -347,7 +347,7 @@ fn needs_home(args: &Args) -> bool {
 }
 
 fn home_is_set() -> bool {
-    env::var_os("AI_PACE_RUST_HOME").is_some_and(|value| !value.is_empty())
+    env::var_os("QUOTAREV_HOME").is_some_and(|value| !value.is_empty())
 }
 
 /// `quota-axi` payload for one-shot modes: fresh cache first, then a fetch.
@@ -355,7 +355,7 @@ fn resolve_payload(paths: &Paths, now: f64) -> Result<Value, String> {
     match snapshot::load_snapshot(paths, now) {
         snapshot::Snapshot::Fresh(payload) => Ok(payload),
         snapshot::Snapshot::Stale(_, _) | snapshot::Snapshot::Missing => {
-            eprintln!("\u{23f3} ai-pace-rust: fetching quota\u{2026}");
+            eprintln!("\u{23f3} quotarev: fetching quota\u{2026}");
             snapshot::fetch_snapshot(paths)
         }
     }
@@ -364,7 +364,7 @@ fn resolve_payload(paths: &Paths, now: f64) -> Result<Value, String> {
 /// Python `_opencode_db_path` as the loaders echo it: the raw environment
 /// string, so a relative fixture path stays relative.
 fn db_label(paths: &Paths) -> String {
-    for key in ["AI_PACE_RUST_OPENCODE_DB", "AI_PACE_OPENCODE_DB"] {
+    for key in ["QUOTAREV_OPENCODE_DB", "AI_PACE_OPENCODE_DB"] {
         if let Some(value) = env::var_os(key).filter(|value| !value.is_empty()) {
             return value.to_string_lossy().into_owned();
         }
@@ -429,7 +429,7 @@ fn cached_state_from_file(
 /// Python `codex_model`: the env override alone when set, else the live then
 /// source config.
 fn codex_model(paths: &Paths) -> Option<String> {
-    let override_set = env::var_os("AI_PACE_RUST_CODEX_CONFIG")
+    let override_set = env::var_os("QUOTAREV_CODEX_CONFIG")
         .filter(|value| !value.is_empty())
         .or_else(|| env::var_os("AI_PACE_CODEX_CONFIG").filter(|value| !value.is_empty()))
         .is_some();
@@ -871,7 +871,7 @@ fn run_watch(paths: &Paths, args: &Args, clock: &Clock, interval: f64, is_tty: b
         command.args(&argv[1..]);
         // A successful exec replaces this process and never returns.
         let err = command.exec();
-        eprintln!("ai-pace-rust: reload exec failed: {err}");
+        eprintln!("quotarev: reload exec failed: {err}");
         1
     };
     let mut hooks = watch::WatchHooks {

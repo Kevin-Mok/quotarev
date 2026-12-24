@@ -4,7 +4,7 @@
 //! matching `tests/golden/state_cases.jsonl` state and compared byte for byte
 //! with the Python `render_mobile` output recorded by `tests/golden/gen.py`.
 //!
-//! The test never reads live user data: every `AI_PACE_RUST_*` path points into a
+//! The test never reads live user data: every `QUOTAREV_*` path points into a
 //! temporary directory, and `render_mobile` itself is a pure function of the
 //! state it is given.
 
@@ -16,16 +16,16 @@ use std::fs;
 
 use serde_json::Value;
 
-use ai_pace_rust::mobile::render_mobile;
-use ai_pace_rust::types::State;
+use quotarev::mobile::render_mobile;
+use quotarev::types::State;
 
-/// Points every `AI_PACE_RUST_*` path at a fresh temporary directory.
+/// Points every `QUOTAREV_*` path at a fresh temporary directory.
 fn isolate_environment() {
-    let root = env::temp_dir().join(format!("ai-pace-rust-mobile-{}", std::process::id()));
+    let root = env::temp_dir().join(format!("quotarev-mobile-{}", std::process::id()));
     fs::create_dir_all(&root).expect("create temporary home");
-    env::set_var("AI_PACE_RUST_HOME", &root);
-    env::set_var("AI_PACE_RUST_STATE_DIR", root.join("state"));
-    env::set_var("AI_PACE_RUST_OPENCODE_DB", root.join("opencode.db"));
+    env::set_var("QUOTAREV_HOME", &root);
+    env::set_var("QUOTAREV_STATE_DIR", root.join("state"));
+    env::set_var("QUOTAREV_OPENCODE_DB", root.join("opencode.db"));
 }
 
 /// Loads every recorded state by its case id.

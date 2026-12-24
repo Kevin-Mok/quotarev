@@ -1,7 +1,7 @@
 //! RED-first test for card `scaffold`: `Paths::from_env` honors every
-//! `AI_PACE_RUST_*` seam and falls back to the Python constants.
+//! `QUOTAREV_*` seam and falls back to the Python constants.
 
-use ai_pace_rust::paths::Paths;
+use quotarev::paths::Paths;
 use std::env;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -9,16 +9,16 @@ use std::sync::Mutex;
 static ENV_LOCK: Mutex<()> = Mutex::new(());
 
 const SEAMS: &[&str] = &[
-    "AI_PACE_RUST_HOME",
-    "AI_PACE_RUST_LC",
-    "AI_PACE_RUST_SRC",
-    "AI_PACE_RUST_STATE_DIR",
-    "AI_PACE_RUST_OPENCODE_DB",
-    "AI_PACE_RUST_CLAUDE_PROJECTS",
-    "AI_PACE_RUST_CODEX_CONFIG",
-    "AI_PACE_RUST_QUOTA_FILE",
-    "AI_PACE_RUST_QUOTA_BIN",
-    "AI_PACE_RUST_OPENCODE_BIN",
+    "QUOTAREV_HOME",
+    "QUOTAREV_LC",
+    "QUOTAREV_SRC",
+    "QUOTAREV_STATE_DIR",
+    "QUOTAREV_OPENCODE_DB",
+    "QUOTAREV_CLAUDE_PROJECTS",
+    "QUOTAREV_CODEX_CONFIG",
+    "QUOTAREV_QUOTA_FILE",
+    "QUOTAREV_QUOTA_BIN",
+    "QUOTAREV_OPENCODE_BIN",
     "AI_PACE_OPENCODE_DB",
     "AI_PACE_CLAUDE_PROJECTS",
     "AI_PACE_CODEX_CONFIG",
@@ -36,16 +36,16 @@ fn from_env_reads_overrides() {
     let home = PathBuf::from("/tmp/ocr-home");
     let lc = PathBuf::from("/tmp/ocr-lc");
 
-    env::set_var("AI_PACE_RUST_HOME", &home);
-    env::set_var("AI_PACE_RUST_LC", &lc);
-    env::set_var("AI_PACE_RUST_SRC", "/tmp/ocr-src");
-    env::set_var("AI_PACE_RUST_STATE_DIR", "/tmp/ocr-state");
-    env::set_var("AI_PACE_RUST_OPENCODE_DB", "/tmp/ocr/opencode.db");
-    env::set_var("AI_PACE_RUST_CLAUDE_PROJECTS", "/tmp/ocr/projects");
-    env::set_var("AI_PACE_RUST_CODEX_CONFIG", "/tmp/ocr/config.toml");
-    env::set_var("AI_PACE_RUST_QUOTA_FILE", "/tmp/ocr/quota.json");
-    env::set_var("AI_PACE_RUST_QUOTA_BIN", "/tmp/ocr/quota-axi");
-    env::set_var("AI_PACE_RUST_OPENCODE_BIN", "/tmp/ocr/opencode");
+    env::set_var("QUOTAREV_HOME", &home);
+    env::set_var("QUOTAREV_LC", &lc);
+    env::set_var("QUOTAREV_SRC", "/tmp/ocr-src");
+    env::set_var("QUOTAREV_STATE_DIR", "/tmp/ocr-state");
+    env::set_var("QUOTAREV_OPENCODE_DB", "/tmp/ocr/opencode.db");
+    env::set_var("QUOTAREV_CLAUDE_PROJECTS", "/tmp/ocr/projects");
+    env::set_var("QUOTAREV_CODEX_CONFIG", "/tmp/ocr/config.toml");
+    env::set_var("QUOTAREV_QUOTA_FILE", "/tmp/ocr/quota.json");
+    env::set_var("QUOTAREV_QUOTA_BIN", "/tmp/ocr/quota-axi");
+    env::set_var("QUOTAREV_OPENCODE_BIN", "/tmp/ocr/opencode");
 
     let paths = Paths::from_env();
     clear_seams();
@@ -90,7 +90,7 @@ fn fallback_chain_matches_python_constants() {
     assert_eq!(paths.home, home);
     assert_eq!(paths.lc, home.join("linux-config"));
     assert_eq!(paths.src_root, PathBuf::from(env!("CARGO_MANIFEST_DIR")));
-    assert_eq!(paths.state_dir, home.join(".cache/ai-pace-rust"));
+    assert_eq!(paths.state_dir, home.join(".cache/quotarev"));
     assert_eq!(
         paths.opencode_db,
         home.join(".local/share/opencode/opencode.db")
@@ -132,8 +132,8 @@ fn python_alias_vars_are_read_before_defaults() {
     assert_eq!(paths.claude_projects, PathBuf::from("/tmp/alias/projects"));
     assert_eq!(paths.codex_config, PathBuf::from("/tmp/alias/config.toml"));
 
-    // The AI_PACE_RUST_* seam wins over the Python alias.
-    env::set_var("AI_PACE_RUST_CODEX_CONFIG", "/tmp/alias/rs-config.toml");
+    // The QUOTAREV_* seam wins over the Python alias.
+    env::set_var("QUOTAREV_CODEX_CONFIG", "/tmp/alias/rs-config.toml");
     let paths = Paths::from_env();
     clear_seams();
     assert_eq!(

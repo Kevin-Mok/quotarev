@@ -2,7 +2,7 @@
 //! `dot_local/bin/ai_pace_benchmark.py`.
 //!
 //! Owned by card `split-bench`. The public path stays
-//! `ai_pace_rust::bench::render_kimi` through the re-export in `bench::mod`.
+//! `quotarev::bench::render_kimi` through the re-export in `bench::mod`.
 
 use std::collections::BTreeMap;
 

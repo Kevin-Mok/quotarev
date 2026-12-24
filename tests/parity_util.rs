@@ -155,7 +155,7 @@ fn temp_home_creates_unique_directories() {
         .file_name()
         .and_then(|name| name.to_str())
         .expect("temp_home name must be UTF-8");
-    assert!(name.starts_with("ai-pace-rust-parity-"), "name was {name}");
+    assert!(name.starts_with("quotarev-parity-"), "name was {name}");
     assert!(
         name.contains(&format!("-{}-", std::process::id())),
         "name must carry the pid: {name}"

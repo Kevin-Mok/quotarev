@@ -132,7 +132,7 @@ pub fn context_block(state: &State) -> String {
 
 /// One harness-specific view of the state, from Python `for_harness`. The
 /// `Err` text is the Python `ValueError` message; the caller prefixes it with
-/// `ai-pace-rust:` and exits 2.
+/// `quotarev:` and exits 2.
 pub fn for_harness(state: &State, harness: &str) -> Result<String, String> {
     let ctx = context_block(state);
     let roles = &state.roles;

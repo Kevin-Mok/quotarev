@@ -2,16 +2,16 @@
 //! reproduce the recorded trees in `tests/golden/write_cases.jsonl`.
 //!
 //! Each case runs against a fresh temp tree that stands in for `$HOME`, with
-//! `AI_PACE_RUST_*` seams pointed inside it, so nothing reads or writes
+//! `QUOTAREV_*` seams pointed inside it, so nothing reads or writes
 //! `~/.cache/ai-pace`. Process env and cwd are shared, so every test serializes
 //! on `ENV_LOCK` like `tests/paths.rs` does.
 
 mod common;
 
-use ai_pace_rust::history::{
+use quotarev::history::{
     export_usage_history_to, load_quota_payload, revert_last_to, show_history_to,
 };
-use ai_pace_rust::paths::Paths;
+use quotarev::paths::Paths;
 use chrono::DateTime;
 use serde_json::{Map, Value};
 use std::env;
@@ -24,13 +24,13 @@ static ENV_LOCK: Mutex<()> = Mutex::new(());
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 const HOME_TOKEN: &str = "<home>";
 const SEAMS: &[&str] = &[
-    "AI_PACE_RUST_HOME",
-    "AI_PACE_RUST_LC",
-    "AI_PACE_RUST_STATE_DIR",
-    "AI_PACE_RUST_OPENCODE_DB",
-    "AI_PACE_RUST_QUOTA_BIN",
-    "AI_PACE_RUST_CLAUDE_PROJECTS",
-    "AI_PACE_RUST_CODEX_CONFIG",
+    "QUOTAREV_HOME",
+    "QUOTAREV_LC",
+    "QUOTAREV_STATE_DIR",
+    "QUOTAREV_OPENCODE_DB",
+    "QUOTAREV_QUOTA_BIN",
+    "QUOTAREV_CLAUDE_PROJECTS",
+    "QUOTAREV_CODEX_CONFIG",
     "AI_PACE_STATE",
     "AI_PACE_OPENCODE_DB",
 ];
@@ -38,7 +38,7 @@ const SEAMS: &[&str] = &[
 fn temp_home(tag: &str) -> PathBuf {
     let n = COUNTER.fetch_add(1, Ordering::SeqCst);
     let home = env::temp_dir().join(format!(
-        "ai-pace-rust-history-{}-{}-{}",
+        "quotarev-history-{}-{}-{}",
         tag,
         std::process::id(),
         n
@@ -171,16 +171,16 @@ where
     let original_dir = env::current_dir().expect("cwd");
     write_setup(&home, &record["setup"], now);
 
-    env::set_var("AI_PACE_RUST_HOME", &home);
-    env::set_var("AI_PACE_RUST_LC", home.join("linux-config"));
-    env::set_var("AI_PACE_RUST_STATE_DIR", home.join(".cache/ai-pace"));
+    env::set_var("QUOTAREV_HOME", &home);
+    env::set_var("QUOTAREV_LC", home.join("linux-config"));
+    env::set_var("QUOTAREV_STATE_DIR", home.join(".cache/ai-pace"));
     env::set_var(
-        "AI_PACE_RUST_OPENCODE_DB",
+        "QUOTAREV_OPENCODE_DB",
         home.join(".local/share/opencode/opencode.db"),
     );
-    env::set_var("AI_PACE_RUST_QUOTA_BIN", home.join("bin/quota-axi"));
-    env::set_var("AI_PACE_RUST_CLAUDE_PROJECTS", home.join(".claude/projects"));
-    env::set_var("AI_PACE_RUST_CODEX_CONFIG", home.join(".codex/config.toml"));
+    env::set_var("QUOTAREV_QUOTA_BIN", home.join("bin/quota-axi"));
+    env::set_var("QUOTAREV_CLAUDE_PROJECTS", home.join(".claude/projects"));
+    env::set_var("QUOTAREV_CODEX_CONFIG", home.join(".codex/config.toml"));
     env::remove_var("AI_PACE_STATE");
     env::remove_var("AI_PACE_OPENCODE_DB");
     env::set_current_dir(&home).expect("chdir into temp home");
@@ -280,7 +280,7 @@ fn revert_last_without_backups_exits_one() {
 /// because its ledger is empty.
 #[test]
 fn usage_history_matches_the_python_ledger() {
-    use ai_pace_rust::history::build_usage_history;
+    use quotarev::history::build_usage_history;
     use serde_json::json;
 
     let dir = temp_home("ledger");

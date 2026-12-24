@@ -12,44 +12,44 @@ use std::path::PathBuf;
 /// makes the Rust watch tick 1.0, so the bare flag is 1.0 here.
 pub const DEFAULT_WATCH_SECONDS: f64 = 1.0;
 
-/// argparse-style usage line for `ai-pace-rust`.
+/// argparse-style usage line for `quotarev`.
 pub const USAGE: &str = concat!(
-    "usage: ai-pace-rust [-h] [--json] [--quiet] [--model-bench] [--sync-if-due] ",
+    "usage: quotarev [-h] [--json] [--quiet] [--model-bench] [--sync-if-due] ",
     "[--route-opencode] [--context] [--for HARNESS] [--model MODEL_ROLE] ",
     "[--command COMMAND_ROLE] [--watch [SECONDS]] [--once] [--details] [--debug] ",
     "[--plain] [--mobile] [--wide] [--at AT] [--apply] [--yes] [--history] ",
     "[--revert] [--export-history [EXPORT_HISTORY]]"
 );
 
-/// The Python docstring's flag list, with `ai-pace` renamed to `ai-pace-rust`
+/// The Python docstring's flag list, with `ai-pace` renamed to `quotarev`
 /// and the bare `--watch` default described as 1 s instead of Python's 5 s.
 /// `main` prints this for `--help`/`-h`.
-pub const HELP: &str = r#"ai-pace-rust: quota pacing backend, harness adapters, and terminal dashboard.
+pub const HELP: &str = r#"quotarev: quota pacing backend, harness adapters, and terminal dashboard.
 
 Human output (no flags) is a merged quota + routing table. Machine interfaces:
-  ai-pace-rust --quiet            refresh state only (for hooks/router)
-  ai-pace-rust --sync-if-due      refresh + auto-apply safe knobs if stale >4 min
-  ai-pace-rust --json             full machine state
-  ai-pace-rust --context          plain-text policy block for harness prompts
-  ai-pace-rust --for <harness>    opencode|claude|codex|firstmate|fish|generic
-  ai-pace-rust --model <role>     editor|planning|vision|overflow -> model id
-  ai-pace-rust --command <role>   launch command/flag string for role
-  ai-pace-rust --model-bench      MiniMax M4 + Kimi Go $10 vs Go Plus $40 benchmark
-  ai-pace-rust --kimi-bench       compatibility alias for --model-bench
-  ai-pace-rust --watch [SECONDS]  live-refresh dashboard (default 1s; auto on TTY)
-  ai-pace-rust --once             print one dashboard snapshot without watching
-  ai-pace-rust --details          include all windows and absolute reset times
-  ai-pace-rust --mobile           phone cards for narrow terminals (auto when even
+  quotarev --quiet            refresh state only (for hooks/router)
+  quotarev --sync-if-due      refresh + auto-apply safe knobs if stale >4 min
+  quotarev --json             full machine state
+  quotarev --context          plain-text policy block for harness prompts
+  quotarev --for <harness>    opencode|claude|codex|firstmate|fish|generic
+  quotarev --model <role>     editor|planning|vision|overflow -> model id
+  quotarev --command <role>   launch command/flag string for role
+  quotarev --model-bench      MiniMax M4 + Kimi Go $10 vs Go Plus $40 benchmark
+  quotarev --kimi-bench       compatibility alias for --model-bench
+  quotarev --watch [SECONDS]  live-refresh dashboard (default 1s; auto on TTY)
+  quotarev --once             print one dashboard snapshot without watching
+  quotarev --details          include all windows and absolute reset times
+  quotarev --mobile           phone cards for narrow terminals (auto when even
                                 the compact table does not fit the current width)
-  ai-pace-rust --wide             always print the full table, even when narrow
-  ai-pace-rust --plain            ASCII output, no glyphs/color (also NO_COLOR)
-  ai-pace-rust --debug            add the paid-model debug block
-  ai-pace-rust --apply [--yes]    write allowlisted harness config blocks/knobs
-  ai-pace-rust --history          list applied changes
-  ai-pace-rust --revert           restore most recent backup
-  ai-pace-rust --export-history [path]
+  quotarev --wide             always print the full table, even when narrow
+  quotarev --plain            ASCII output, no glyphs/color (also NO_COLOR)
+  quotarev --debug            add the paid-model debug block
+  quotarev --apply [--yes]    write allowlisted harness config blocks/knobs
+  quotarev --history          list applied changes
+  quotarev --revert           restore most recent backup
+  quotarev --export-history [path]
                                 write deterministic usage-history JSON ledger
-  ai-pace-rust --at '<date>'      test clock override; never writes live state
+  quotarev --at '<date>'      test clock override; never writes live state
 "#;
 
 /// The `--help`/`-h` text.
@@ -106,7 +106,7 @@ impl Args {
     }
 }
 
-/// An argparse-style argument error: usage plus `ai-pace-rust: error: <msg>`.
+/// An argparse-style argument error: usage plus `quotarev: error: <msg>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArgError {
     pub message: String,
@@ -125,13 +125,13 @@ impl ArgError {
 
     /// The exact text `main` prints to stderr before exiting 2.
     pub fn report(&self) -> String {
-        format!("{USAGE}\nai-pace-rust: error: {}\n", self.message)
+        format!("{USAGE}\nquotarev: error: {}\n", self.message)
     }
 }
 
 impl fmt::Display for ArgError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "ai-pace-rust: error: {}", self.message)
+        write!(f, "quotarev: error: {}", self.message)
     }
 }
 
@@ -252,7 +252,7 @@ pub fn parse(argv: &[String]) -> Result<Args, ArgError> {
 }
 
 fn default_usage_history_path() -> PathBuf {
-    let home = match env::var_os("AI_PACE_RUST_HOME") {
+    let home = match env::var_os("QUOTAREV_HOME") {
         Some(value) if !value.is_empty() => PathBuf::from(value),
         _ => match env::var_os("HOME") {
             Some(value) if !value.is_empty() => PathBuf::from(value),

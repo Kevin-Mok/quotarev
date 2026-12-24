@@ -6,7 +6,7 @@ use std::env;
 use std::path::{Path, PathBuf};
 
 /// Resolved paths for one process. Mirrors the module-level constants of
-/// `dot_local/bin/executable_ai-pace`, with the `AI_PACE_RUST_*` seams that the
+/// `dot_local/bin/executable_ai-pace`, with the `QUOTAREV_*` seams that the
 /// Python script does not have.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Paths {
@@ -29,38 +29,38 @@ pub struct Paths {
 
 impl Paths {
     /// Read every seam from the environment. Settled order per path:
-    /// `AI_PACE_RUST_*`, then the Python `AI_PACE_*` alias when one exists, then
+    /// `QUOTAREV_*`, then the Python `AI_PACE_*` alias when one exists, then
     /// the constant from `executable_ai-pace`.
     pub fn from_env() -> Self {
-        let home = env_path("AI_PACE_RUST_HOME")
+        let home = env_path("QUOTAREV_HOME")
             .or_else(|| env_path("HOME"))
             .unwrap_or_else(|| PathBuf::from("/"));
-        let lc = env_path("AI_PACE_RUST_LC").unwrap_or_else(|| home.join("linux-config"));
-        let src_root = env_path("AI_PACE_RUST_SRC")
+        let lc = env_path("QUOTAREV_LC").unwrap_or_else(|| home.join("linux-config"));
+        let src_root = env_path("QUOTAREV_SRC")
             .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")));
         let state_dir =
-            env_path("AI_PACE_RUST_STATE_DIR").unwrap_or_else(|| home.join(".cache/ai-pace-rust"));
-        let opencode_db = env_path("AI_PACE_RUST_OPENCODE_DB")
+            env_path("QUOTAREV_STATE_DIR").unwrap_or_else(|| home.join(".cache/quotarev"));
+        let opencode_db = env_path("QUOTAREV_OPENCODE_DB")
             .or_else(|| env_path("AI_PACE_OPENCODE_DB"))
             .unwrap_or_else(|| home.join(".local/share/opencode/opencode.db"));
-        let claude_projects = env_path("AI_PACE_RUST_CLAUDE_PROJECTS")
+        let claude_projects = env_path("QUOTAREV_CLAUDE_PROJECTS")
             .or_else(|| env_path("AI_PACE_CLAUDE_PROJECTS"))
             .unwrap_or_else(|| home.join(".claude/projects"));
-        let codex_config = env_path("AI_PACE_RUST_CODEX_CONFIG")
+        let codex_config = env_path("QUOTAREV_CODEX_CONFIG")
             .or_else(|| env_path("AI_PACE_CODEX_CONFIG"))
             .unwrap_or_else(|| home.join(".codex/config.toml"));
-        let opencode_bin = env_path("AI_PACE_RUST_OPENCODE_BIN")
+        let opencode_bin = env_path("QUOTAREV_OPENCODE_BIN")
             .or_else(|| which("opencode"))
             .unwrap_or_else(|| home.join(".opencode/bin/opencode"));
         let quota_bin =
-            env_path("AI_PACE_RUST_QUOTA_BIN").unwrap_or_else(|| PathBuf::from("quota-axi"));
+            env_path("QUOTAREV_QUOTA_BIN").unwrap_or_else(|| PathBuf::from("quota-axi"));
 
         Self {
             opencode_live: home.join(".config/opencode/opencode.json"),
             opencode_src: lc.join("dot_config/opencode/opencode.json"),
             claude_md: home.join(".claude/CLAUDE.md"),
             codex_config_src: lc.join("dot_codex/config.toml"),
-            quota_file: env_path("AI_PACE_RUST_QUOTA_FILE"),
+            quota_file: env_path("QUOTAREV_QUOTA_FILE"),
             quota_bin,
             opencode_bin,
             codex_config,

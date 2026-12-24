@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Build ai-pace-rust in release mode and install it to ~/.local/bin.
+# Build quotarev in release mode and install it to ~/.local/bin.
 #
 # Idempotent: Cargo rebuilds only what changed, and the installed copy is
 # replaced in place. The Python ai-pace stays the production binary.
 #
-# usage: ai-pace-rust-build [--plain]
+# usage: quotarev-build [--plain]
 set -u -o pipefail
 
 plain=0
@@ -12,10 +12,10 @@ plain=0
 case "${1:-}" in
   -h|--help)
     cat <<'EOF'
-usage: ai-pace-rust-build [--plain]
+usage: quotarev-build [--plain]
 
-Build the ai-pace-rust crate in release mode, then install the binary to
-~/.local/bin/ai-pace-rust.
+Build the quotarev crate in release mode, then install the binary to
+~/.local/bin/quotarev.
 EOF
     exit 0
     ;;
@@ -28,12 +28,12 @@ EOF
 esac
 
 repo=$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/.." && pwd)
-dest="${HOME:?HOME must be set}/.local/bin/ai-pace-rust"
+dest="${HOME:?HOME must be set}/.local/bin/quotarev"
 
 if [ "${plain}" -eq 1 ]; then
-  printf '[build] ai-pace-rust release build started\n'
+  printf '[build] quotarev release build started\n'
 else
-  printf '🔨 building ai-pace-rust (release) — Cargo prints progress, then the binary installs to ~/.local/bin\n'
+  printf '🔨 building quotarev (release) — Cargo prints progress, then the binary installs to ~/.local/bin\n'
 fi
 
 if ! cargo build --release --manifest-path "${repo}/Cargo.toml"; then
@@ -41,7 +41,7 @@ if ! cargo build --release --manifest-path "${repo}/Cargo.toml"; then
   exit 1
 fi
 
-built="${repo}/target/release/ai-pace-rust"
+built="${repo}/target/release/quotarev"
 if [ ! -x "${built}" ]; then
   printf '❌ error: %s is missing after the build\n' "${built}" >&2
   exit 1
@@ -54,8 +54,8 @@ fi
 
 if [ "${plain}" -eq 1 ]; then
   printf 'ok installed %s\n' "${dest}"
-  printf 'next: ai-pace-rust-bench --runs 10\n'
+  printf 'next: quotarev-bench --runs 10\n'
 else
   printf '✅ installed %s\n' "${dest}"
-  printf '👉 next: ai-pace-rust-bench --runs 10\n'
+  printf '👉 next: quotarev-bench --runs 10\n'
 fi

@@ -7,8 +7,8 @@
 //! watch loop, which re-execs between frames.
 //!
 //! The monitor is deliberately conservative: it only activates for the
-//! installed `~/.local/bin/ai-pace-rust` when the repo source tree and build
-//! script exist, and `AI_PACE_RUST_RELOAD=0` turns it off.
+//! installed `~/.local/bin/quotarev` when the repo source tree and build
+//! script exist, and `QUOTAREV_RELOAD=0` turns it off.
 
 use std::env;
 use std::ffi::OsString;
@@ -76,11 +76,11 @@ pub struct ReloadPlan {
 
 impl ReloadPlan {
     pub fn from_paths(paths: &Paths) -> Option<Self> {
-        let flag = env::var("AI_PACE_RUST_RELOAD").unwrap_or_default();
+        let flag = env::var("QUOTAREV_RELOAD").unwrap_or_default();
         if matches!(flag.as_str(), "0" | "false" | "no") {
             return None;
         }
-        let install = paths.home.join(".local/bin/ai-pace-rust");
+        let install = paths.home.join(".local/bin/quotarev");
         let script = build_script(&paths.src_root);
         if !install.is_file() || !script.is_file() || !paths.src_root.join("src").is_dir() {
             return None;
@@ -98,7 +98,7 @@ impl ReloadPlan {
 }
 
 fn build_script(repo: &Path) -> PathBuf {
-    repo.join("scripts/ai-pace-rust-build")
+    repo.join("scripts/quotarev-build")
 }
 
 #[derive(Default)]

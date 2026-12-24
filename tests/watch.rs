@@ -4,7 +4,7 @@
 //! `watch_dashboard` reads `COLUMNS`, `LINES`, `NO_COLOR` and the shared
 //! `INTERRUPTED` flag, all process-global, so every test takes one mutex.
 
-use ai_pace_rust::watch::{watch_dashboard, INTERRUPTED};
+use quotarev::watch::{watch_dashboard, INTERRUPTED};
 use std::env;
 use std::sync::atomic::Ordering;
 use std::sync::Mutex;
@@ -159,7 +159,7 @@ fn interrupt_before_the_first_frame_exits_130_without_output() {
 
 #[test]
 fn reload_hook_restores_the_alternate_screen_and_execs_the_new_argv() {
-    use ai_pace_rust::watch::{watch_dashboard_with_hooks, WatchHooks};
+    use quotarev::watch::{watch_dashboard_with_hooks, WatchHooks};
     use std::ffi::OsString;
 
     let _guard = lock_env();
@@ -173,7 +173,7 @@ fn reload_hook_restores_the_alternate_screen_and_execs_the_new_argv() {
         polls += 1;
         if polls == 1 {
             Some(vec![
-                OsString::from("/tmp/new/ai-pace-rust"),
+                OsString::from("/tmp/new/quotarev"),
                 OsString::from("--watch"),
                 OsString::from("1"),
             ])
@@ -205,7 +205,7 @@ fn reload_hook_restores_the_alternate_screen_and_execs_the_new_argv() {
     assert_eq!(
         seen.unwrap(),
         vec![
-            OsString::from("/tmp/new/ai-pace-rust"),
+            OsString::from("/tmp/new/quotarev"),
             OsString::from("--watch"),
             OsString::from("1"),
         ]
@@ -226,7 +226,7 @@ fn reload_hook_restores_the_alternate_screen_and_execs_the_new_argv() {
 
 #[test]
 fn no_reload_hook_keeps_the_plain_loop() {
-    use ai_pace_rust::watch::{watch_dashboard_with_hooks, WatchHooks};
+    use quotarev::watch::{watch_dashboard_with_hooks, WatchHooks};
 
     let _guard = lock_env();
     let mut out: Vec<u8> = Vec::new();

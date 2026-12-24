@@ -1,6 +1,6 @@
-# ai-pace-rust
+# quotarev
 
-`ai-pace-rust` is a side-by-side Rust port of the `ai-pace` quota dashboard and
+`quotarev` is a side-by-side Rust port of the `ai-pace` quota dashboard and
 machine interfaces. It renders the same table, JSON and harness prompts, but a
 frame reads pre-parsed caches instead of the network and 455 MB of history, so
 a repaint costs milliseconds rather than seconds. Python `ai-pace` stays the
@@ -12,12 +12,12 @@ name, its own state directory and its own environment seams.
 Run from the repository root:
 
 ```sh
-scripts/ai-pace-rust-build
+scripts/quotarev-build
 ```
 
 The script runs `cargo build --release`,
 then installs the result with `install -m 0755
-target/release/ai-pace-rust ~/.local/bin/ai-pace-rust`. Rebuilding is
+target/release/quotarev ~/.local/bin/quotarev`. Rebuilding is
 incremental, the installed copy is replaced in place, and the Python `ai-pace`
 binary is untouched. Exit 0 means the binary is installed; exit 1 means a build
 or install error.
@@ -30,12 +30,12 @@ cargo test --release
 
 That suite is the parity gate: golden CLI, render, state and cache cases must
 match the recorded Python output. Tests route their state through the
-`AI_PACE_RUST_*` seams and never read the live caches.
+`QUOTAREV_*` seams and never read the live caches.
 
 Help lists the full flag surface:
 
 ```sh
-ai-pace-rust --help
+quotarev --help
 ```
 
 Flags in the help text: `--quiet`, `--sync-if-due`, `--json`, `--context`,
@@ -49,22 +49,22 @@ argparse prefix abbreviations such as `--js` are rejected.
 ## Benchmark and budgets
 
 ```sh
-scripts/ai-pace-rust-bench            # 10 runs after 1 warmup
-scripts/ai-pace-rust-bench --runs 3   # quicker pass
-scripts/ai-pace-rust-bench --json     # machine result on stdout
-scripts/ai-pace-rust-bench --plain    # ASCII output
+scripts/quotarev-bench            # 10 runs after 1 warmup
+scripts/quotarev-bench --runs 3   # quicker pass
+scripts/quotarev-bench --json     # machine result on stdout
+scripts/quotarev-bench --plain    # ASCII output
 ```
 
 The script prints the load average first, warns when it exceeds 6, and still
 asserts the budgets. Both Python commands it runs write live Python state,
 exactly like the running 5-second dashboards; they are not read-only. The Rust
-side writes only under `~/.cache/ai-pace-rust`. Exit 0 means every budget passed,
+side writes only under `~/.cache/quotarev`. Exit 0 means every budget passed,
 1 means one failed, 2 means a usage error.
 
 | ID | Check | Budget |
 | --- | --- | --- |
-| A1 | `ai-pace-rust --json`, warm cache | p50 <= 60 ms |
-| A2 | `ai-pace-rust --json` after removing `usage-cache.json` | p50 <= 600 ms |
+| A1 | `quotarev --json`, warm cache | p50 <= 60 ms |
+| A2 | `quotarev --json` after removing `usage-cache.json` | p50 <= 600 ms |
 | A3 | `--watch` cold start with no snapshot: first frame, then quota | <= 100 ms; >= 4 frames in 5 s; snapshot written |
 | A4 | warm `--once --plain --wide` frame proxy | p50 <= 50 ms |
 | A4F | `--watch 1 --debug` frame counter for 3 s under `script` | >= 3 frames |
@@ -72,11 +72,11 @@ side writes only under `~/.cache/ai-pace-rust`. Exit 0 means every budget passed
 | P1 | `--context` | informational |
 
 A1, A2, A4 and P1 run hyperfine with one warmup and `--runs N` timed runs, and
-report the median. A2 uses `--setup 'rm -rf ~/.cache/ai-pace-rust/usage-cache.json'`
+report the median. A2 uses `--setup 'rm -rf ~/.cache/quotarev/usage-cache.json'`
 so each timed run parses the usage rows from scratch. A3 starts the binary in a
 real pty with the snapshot and usage cache removed and waits for the first
 painted frame, a sustained frame count, and the refresher's snapshot. A4F runs
-`ai-pace-rust --watch 1 --debug` for three seconds and counts frame paints; it
+`quotarev --watch 1 --debug` for three seconds and counts frame paints; it
 proves the frame path does not block a 1-second tick, while A4 covers the
 50 ms warm-frame budget with an external process proxy. `--json` output carries
 the load, core count, binary paths, per-check timings, frame counters, verdicts
@@ -84,7 +84,7 @@ and notes, plus an `ok` flag.
 
 The benchmark is destructive only to the Rust cache: it removes
 `quota-snapshot.json` for A3 and `usage-cache.json` for A2 before those checks.
-Do not run it in the middle of another `ai-pace-rust` watch if you need that
+Do not run it in the middle of another `quotarev` watch if you need that
 warm state; it will be rebuilt.
 
 ## How a frame is built
@@ -127,9 +127,9 @@ alternate screen and exits 130; normal completion exits 0.
 `src/reload.rs` gives the Rust watch Python's `check_reload` behaviour without a
 script to re-exec. A monitor thread compares the newest mtime under
 `src/**` plus `Cargo.toml`/`Cargo.lock` against the installed
-`~/.local/bin/ai-pace-rust`. When the source is newer it silently runs
-`scripts/ai-pace-rust-build` with its output appended to
-`~/.cache/ai-pace-rust/reload-build.log`, and hands the fresh binary's argv back
+`~/.local/bin/quotarev`. When the source is newer it silently runs
+`scripts/quotarev-build` with its output appended to
+`~/.cache/quotarev/reload-build.log`, and hands the fresh binary's argv back
 to the watch loop, which leaves the alternate screen and re-execs with the same
 arguments before the next frame. Nothing is printed on the dashboard: the old
 binary keeps painting until the swap, so a reload only shows as a normal next
@@ -139,23 +139,23 @@ the build triggers another build instead of running stale code.
 A failed build stays off-screen too and the old dashboard keeps painting; the
 build log is the only trace, and the monitor retries only after the sources
 change again. Reload activates only for the installed binary when the repo
-source tree and build script exist. `AI_PACE_RUST_RELOAD=0` disables it, and the
+source tree and build script exist. `QUOTAREV_RELOAD=0` disables it, and the
 benchmark sets that so its watch probes never rebuild mid-measurement. `--at`
-and every one-shot mode never reload. A bare `ai-pace-rust` on a terminal already
+and every one-shot mode never reload. A bare `quotarev` on a terminal already
 watches by default, so the silently reloading dashboard is what `ai` opens.
 
 One-shot modes (`--json`, `--context`, `--for`, `--model`, `--command`,
 `--quiet`, `--once`, `--details`, `--wide`, `--mobile`, `--plain`, `--debug`,
 `--model-bench`, `--history`, `--revert`, `--export-history`, `--sync-if-due`,
 `--route-opencode`, `--apply`) share `resolve_payload`: a snapshot younger than
-60 s is served as is, otherwise the binary prints `⏳ ai-pace-rust: fetching
+60 s is served as is, otherwise the binary prints `⏳ quotarev: fetching
 quota…` to stderr and fetches once. Their state comes from the shared usage
 cache and the same row-based free-Flash verdict as watch frames, matching
 Python's output; `--at` never writes live state.
 
 ## Cache layout
 
-All Rust state lives under `~/.cache/ai-pace-rust`, never Python's
+All Rust state lives under `~/.cache/quotarev`, never Python's
 `~/.cache/ai-pace`:
 
 | Path | Contents |
@@ -170,7 +170,7 @@ All Rust state lives under `~/.cache/ai-pace-rust`, never Python's
 | `history.jsonl` | append-only applied-change log |
 
 Quota reads come from `quota-axi --json --max-age 30s`; the snapshot is fresh
-for 60 s, and `AI_PACE_RUST_QUOTA_FILE` replaces both the subprocess and the cache
+for 60 s, and `QUOTAREV_QUOTA_FILE` replaces both the subprocess and the cache
 with one payload file. Usage is a delta parse: each tick reads rows newer than
 `watermark_ms` minus 15 minutes, every 15 s a reconcile pass catches rows whose
 `time_updated` rose, rows past 32 days are dropped, and the all-time Kimi map is
@@ -179,26 +179,26 @@ rebuilds from scratch; an unchanged refresh skips rewriting the cache files.
 Claude files are parsed from the cached offset while they only grew; a shrunk
 file is re-parsed from byte 0, and an unchanged tree skips rewriting its cache.
 
-## `AI_PACE_RUST_*` seams
+## `QUOTAREV_*` seams
 
-Every live path is an environment seam. The Rust binary reads `AI_PACE_RUST_*`
+Every live path is an environment seam. The Rust binary reads `QUOTAREV_*`
 first, then the Python alias when one exists, then the same default as
 `dot_local/bin/executable_ai-pace`:
 
 | Variable | Default |
 | --- | --- |
-| `AI_PACE_RUST_HOME` | `$HOME` |
-| `AI_PACE_RUST_LC` (dotfiles checkout holding config sources) | `$HOME/linux-config` |
-| `AI_PACE_RUST_SRC` (checkout that `--watch` rebuilds from) | where the binary was compiled |
-| `AI_PACE_RUST_STATE_DIR` | `$HOME/.cache/ai-pace-rust` |
-| `AI_PACE_RUST_OPENCODE_DB` (alias `AI_PACE_OPENCODE_DB`) | `$HOME/.local/share/opencode/opencode.db` |
-| `AI_PACE_RUST_CLAUDE_PROJECTS` (alias `AI_PACE_CLAUDE_PROJECTS`) | `$HOME/.claude/projects` |
-| `AI_PACE_RUST_CODEX_CONFIG` (alias `AI_PACE_CODEX_CONFIG`) | `$HOME/.codex/config.toml` |
-| `AI_PACE_RUST_OPENCODE_BIN` | first `opencode` on `PATH`, else `$HOME/.opencode/bin/opencode` |
-| `AI_PACE_RUST_QUOTA_BIN` | `quota-axi` on `PATH` |
-| `AI_PACE_RUST_QUOTA_FILE` | unset; when set, replaces the quota subprocess with that JSON file |
+| `QUOTAREV_HOME` | `$HOME` |
+| `QUOTAREV_LC` (dotfiles checkout holding config sources) | `$HOME/linux-config` |
+| `QUOTAREV_SRC` (checkout that `--watch` rebuilds from) | where the binary was compiled |
+| `QUOTAREV_STATE_DIR` | `$HOME/.cache/quotarev` |
+| `QUOTAREV_OPENCODE_DB` (alias `AI_PACE_OPENCODE_DB`) | `$HOME/.local/share/opencode/opencode.db` |
+| `QUOTAREV_CLAUDE_PROJECTS` (alias `AI_PACE_CLAUDE_PROJECTS`) | `$HOME/.claude/projects` |
+| `QUOTAREV_CODEX_CONFIG` (alias `AI_PACE_CODEX_CONFIG`) | `$HOME/.codex/config.toml` |
+| `QUOTAREV_OPENCODE_BIN` | first `opencode` on `PATH`, else `$HOME/.opencode/bin/opencode` |
+| `QUOTAREV_QUOTA_BIN` | `quota-axi` on `PATH` |
+| `QUOTAREV_QUOTA_FILE` | unset; when set, replaces the quota subprocess with that JSON file |
 
-Set `AI_PACE_RUST_HOME`, `AI_PACE_RUST_STATE_DIR` and `AI_PACE_RUST_OPENCODE_DB` to
+Set `QUOTAREV_HOME`, `QUOTAREV_STATE_DIR` and `QUOTAREV_OPENCODE_DB` to
 temporary paths in tests and experiments. The fixture tests do this so they
 never read or write live quota, usage, Claude or harness state.
 
@@ -206,8 +206,8 @@ never read or write live quota, usage, Claude or harness state.
 
 While Python stays in production, the Rust binary must not rewrite live harness
 config. `--apply`, `--revert`, `--route-opencode` and a live `--sync-if-due`
-exit 2 with `ai-pace-rust: write flags need AI_PACE_RUST_HOME until switch-over`
-when `AI_PACE_RUST_HOME` is unset or empty. Setting it to a temporary home lets
+exit 2 with `quotarev: write flags need QUOTAREV_HOME until switch-over`
+when `QUOTAREV_HOME` is unset or empty. Setting it to a temporary home lets
 the ported write paths and their golden tests run against a sandbox instead of
 `~/.config/opencode/opencode.json`, `~/.claude/CLAUDE.md` or
 `~/.codex/config.toml`. A `--sync-if-due` combined with `--at` is a dry run and

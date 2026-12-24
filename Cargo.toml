@@ -1,18 +1,18 @@
 [package]
-name = "ai-pace-rust"
+name = "quotarev"
 version = "0.1.0"
 edition = "2021"
 publish = false
 description = "Fast terminal dashboard for AI coding subscription quotas and pacing"
 license = "MIT"
-repository = "https://github.com/Kevin-Mok/ai-pace-rust"
+repository = "https://github.com/Kevin-Mok/quotarev"
 
 [lib]
-name = "ai_pace_rust"
+name = "quotarev"
 path = "src/lib.rs"
 
 [[bin]]
-name = "ai-pace-rust"
+name = "quotarev"
 path = "src/main.rs"
 
 [profile.release]

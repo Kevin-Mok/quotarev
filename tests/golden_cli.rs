@@ -1,4 +1,4 @@
-//! Golden parity: the `ai-pace-rust` binary reproduces every recorded Python CLI
+//! Golden parity: the `quotarev` binary reproduces every recorded Python CLI
 //! run.
 //!
 //! `cli_cases.jsonl` records the argv, env, stdout, stderr and exit code of
@@ -57,7 +57,7 @@ fn cli_matches_every_golden_case() {
         let home = tmp.join("cli").join(id);
         seed_root(&home, &quota, &free_flash_status, &at);
 
-        let mut command = Command::new(env!("CARGO_BIN_EXE_ai-pace-rust"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_quotarev"));
         command.args(&argv).current_dir(&tmp).env_clear();
         for (key, value) in case["env"]
             .as_object()
@@ -69,8 +69,8 @@ fn cli_matches_every_golden_case() {
         // The Rust seams the Python environment does not carry: the shared
         // Python cache location is `<root>/.cache/ai-pace`, and the fixture
         // quota payload stands in for a live `quota-axi` run.
-        command.env("AI_PACE_RUST_STATE_DIR", home.join(".cache/ai-pace"));
-        command.env("AI_PACE_RUST_QUOTA_FILE", home.join("quota.json"));
+        command.env("QUOTAREV_STATE_DIR", home.join(".cache/ai-pace"));
+        command.env("QUOTAREV_QUOTA_FILE", home.join("quota.json"));
 
         let output = command
             .output()
@@ -148,7 +148,7 @@ fn stream_difference(name: &str, actual: &str, expected: &str) -> Option<String>
 /// Python's argparse prints a wrapped `usage: executable_ai-pace …` block and
 /// prefixes its errors with `executable_ai-pace`. The Rust binary deliberately
 /// reports the ported program name through `args::USAGE`/`ArgError::report`
-/// (which `tests/args.rs` pins as `ai-pace-rust`), so both cases that reach
+/// (which `tests/args.rs` pins as `quotarev`), so both cases that reach
 /// argparse's own errors get the recorded usage block replaced by the Rust
 /// one. Every other case records exactly the bytes the binary should print.
 fn expected_stderr(case: &Value, id: &str) -> String {
@@ -162,8 +162,8 @@ fn expected_stderr(case: &Value, id: &str) -> String {
         return stderr.to_owned();
     }
     format!(
-        "{}\nai-pace-rust: error: {}",
-        ai_pace_rust::args::USAGE,
+        "{}\nquotarev: error: {}",
+        quotarev::args::USAGE,
         error.1
     )
 }
@@ -235,7 +235,7 @@ fn set_executable(_path: &Path) {}
 
 /// `datetime.fromisoformat(at).replace(tzinfo=TORONTO).timestamp()`.
 fn clock_seconds(at: &str) -> f64 {
-    use ai_pace_rust::pace::TORONTO;
+    use quotarev::pace::TORONTO;
     use chrono::DateTime;
     let parsed = DateTime::parse_from_rfc3339(at)
         .unwrap_or_else(|err| panic!("case clock {at:?} is not RFC 3339: {err}"));

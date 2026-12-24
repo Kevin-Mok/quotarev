@@ -5,8 +5,8 @@
 //! Every case writes only into a temp tree and points `Paths` at a fake
 //! `quota-axi` script, never at the live `~/.cache/ai-pace`.
 
-use ai_pace_rust::paths::Paths;
-use ai_pace_rust::snapshot::{self, Snapshot};
+use quotarev::paths::Paths;
+use quotarev::snapshot::{self, Snapshot};
 use serde_json::{json, Value};
 use std::env;
 use std::fs;
@@ -22,18 +22,18 @@ static ENV_LOCK: Mutex<()> = Mutex::new(());
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 const SEAMS: &[&str] = &[
-    "AI_PACE_RUST_HOME",
-    "AI_PACE_RUST_LC",
-    "AI_PACE_RUST_STATE_DIR",
-    "AI_PACE_RUST_OPENCODE_DB",
-    "AI_PACE_RUST_CLAUDE_PROJECTS",
-    "AI_PACE_RUST_CODEX_CONFIG",
-    "AI_PACE_RUST_QUOTA_FILE",
-    "AI_PACE_RUST_QUOTA_BIN",
-    "AI_PACE_RUST_OPENCODE_BIN",
+    "QUOTAREV_HOME",
+    "QUOTAREV_LC",
+    "QUOTAREV_STATE_DIR",
+    "QUOTAREV_OPENCODE_DB",
+    "QUOTAREV_CLAUDE_PROJECTS",
+    "QUOTAREV_CODEX_CONFIG",
+    "QUOTAREV_QUOTA_FILE",
+    "QUOTAREV_QUOTA_BIN",
+    "QUOTAREV_OPENCODE_BIN",
 ];
 
-/// One temp tree with the base `AI_PACE_RUST_*` seams set.
+/// One temp tree with the base `QUOTAREV_*` seams set.
 struct Env {
     dir: PathBuf,
     _guard: MutexGuard<'static, ()>,
@@ -43,15 +43,15 @@ impl Env {
     fn new(tag: &str) -> Self {
         let guard = ENV_LOCK.lock().unwrap_or_else(|err| err.into_inner());
         let dir = env::temp_dir().join(format!(
-            "ai-pace-rust-snapshot-{tag}-{}-{}",
+            "quotarev-snapshot-{tag}-{}-{}",
             std::process::id(),
             COUNTER.fetch_add(1, Ordering::SeqCst)
         ));
         fs::create_dir_all(dir.join("state")).unwrap();
         clear_seams();
-        env::set_var("AI_PACE_RUST_HOME", &dir);
-        env::set_var("AI_PACE_RUST_STATE_DIR", dir.join("state"));
-        env::set_var("AI_PACE_RUST_OPENCODE_DB", dir.join("opencode.db"));
+        env::set_var("QUOTAREV_HOME", &dir);
+        env::set_var("QUOTAREV_STATE_DIR", dir.join("state"));
+        env::set_var("QUOTAREV_OPENCODE_DB", dir.join("opencode.db"));
         Self { dir, _guard: guard }
     }
 
@@ -89,14 +89,14 @@ impl Env {
         let mut perms = fs::metadata(&script).unwrap().permissions();
         perms.set_mode(0o755);
         fs::set_permissions(&script, perms).unwrap();
-        env::set_var("AI_PACE_RUST_QUOTA_BIN", &script);
+        env::set_var("QUOTAREV_QUOTA_BIN", &script);
         script
     }
 
     fn quota_file(&self, payload: &Value) -> PathBuf {
         let path = self.dir.join("quota.json");
         fs::write(&path, payload.to_string()).unwrap();
-        env::set_var("AI_PACE_RUST_QUOTA_FILE", &path);
+        env::set_var("QUOTAREV_QUOTA_FILE", &path);
         path
     }
 

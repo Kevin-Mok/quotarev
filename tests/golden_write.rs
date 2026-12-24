@@ -5,14 +5,14 @@
 //! (`--route-opencode` with no knob drift). W2, W3 and W8 dispatch to
 //! `crate::history` and are covered by card `revert-history`.
 //!
-//! Every case runs in a fresh temp `HOME` with the `AI_PACE_RUST_*` seams
+//! Every case runs in a fresh temp `HOME` with the `QUOTAREV_*` seams
 //! pointing inside it, so nothing reads or writes `~/.cache/ai-pace`.
 
 mod common;
 
-use ai_pace_rust::apply::{apply_all, route_opencode, sync_if_due};
-use ai_pace_rust::paths::Paths;
-use ai_pace_rust::types::{FreeFlash, State};
+use quotarev::apply::{apply_all, route_opencode, sync_if_due};
+use quotarev::paths::Paths;
+use quotarev::types::{FreeFlash, State};
 use chrono::{DateTime, Utc};
 use common::{assert_json_eq, golden_lines, strip_volatile, temp_home};
 use serde_json::{json, Map, Value};
@@ -192,21 +192,21 @@ fn assert_output(case: &Case, home: &Path, stdout: &[u8], stderr: &[u8]) {
     assert_eq!(fold(stderr, home), case.stderr, "{}: stderr", case.id);
 }
 
-/// Points every `AI_PACE_RUST_*` seam and the process globals at `home`, with
+/// Points every `QUOTAREV_*` seam and the process globals at `home`, with
 /// the same env the recording used.
 fn enter(home: &Path) {
     let text = home.to_string_lossy().into_owned();
     std::env::set_var("HOME", &text);
-    std::env::set_var("AI_PACE_RUST_HOME", &text);
-    std::env::set_var("AI_PACE_RUST_LC", format!("{text}/linux-config"));
-    std::env::set_var("AI_PACE_RUST_STATE_DIR", format!("{text}/.cache/ai-pace"));
+    std::env::set_var("QUOTAREV_HOME", &text);
+    std::env::set_var("QUOTAREV_LC", format!("{text}/linux-config"));
+    std::env::set_var("QUOTAREV_STATE_DIR", format!("{text}/.cache/ai-pace"));
     std::env::set_var(
-        "AI_PACE_RUST_OPENCODE_DB",
+        "QUOTAREV_OPENCODE_DB",
         format!("{text}/.local/share/opencode/opencode.db"),
     );
-    std::env::set_var("AI_PACE_RUST_QUOTA_BIN", format!("{text}/bin/quota-axi"));
+    std::env::set_var("QUOTAREV_QUOTA_BIN", format!("{text}/bin/quota-axi"));
     std::env::set_var(
-        "AI_PACE_RUST_OPENCODE_BIN",
+        "QUOTAREV_OPENCODE_BIN",
         format!("{text}/.opencode/bin/opencode"),
     );
     std::env::set_var("PATH", format!("{text}/bin"));
@@ -214,7 +214,7 @@ fn enter(home: &Path) {
     std::env::set_var("LC_ALL", "C");
     std::env::set_var("LANG", "C");
     std::env::set_var("TZ", "UTC");
-    std::env::remove_var("AI_PACE_RUST_QUOTA_FILE");
+    std::env::remove_var("QUOTAREV_QUOTA_FILE");
 }
 
 /// The quota payload the recorded `bin/quota-axi` prints.
@@ -343,13 +343,13 @@ fn route_knobs_ignore_free_flash() {
         quota: None,
         catalog_source: None,
     };
-    let knobs = ai_pace_rust::apply::route_knobs(&free);
+    let knobs = quotarev::apply::route_knobs(&free);
     assert_eq!(knobs["model"], json!("opendesign/deepseek-v4.1-flash-eco"));
     assert_eq!(
         knobs["small_model"],
         json!("opendesign/deepseek-v4.1-flash-eco")
     );
-    let desired = ai_pace_rust::apply::desired_opencode_knobs(&state);
+    let desired = quotarev::apply::desired_opencode_knobs(&state);
     assert_eq!(desired["reasoningEffort"], json!("low"));
     assert_eq!(desired["flashReasoningEffort"], json!("low"));
 }

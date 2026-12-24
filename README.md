@@ -1,13 +1,15 @@
-# ai-pace-rust
+# quotarev
 
 A terminal dashboard, written in Rust, that shows how much of each AI coding
 subscription is left, how fast you are burning it, and which one to use next.
 It also answers the same question for scripts and agents, as JSON or as a single
 model name.
 
-It is a port of a Python tool that took seconds to draw a frame. The Rust version
-reads small incremental caches, so a frame never waits for the network and never
-re-reads the full usage history.
+**Fast where it counts.** Warm `--json` runs in **51 ms** against **5.68 s** for
+the Python original, about **110× faster**, and the first `--watch` frame paints
+in **2 ms**. It is a port of a Python tool that took seconds to draw a frame.
+The Rust version reads small incremental caches, so a frame never waits for the
+network and never re-reads the full usage history.
 
 ![Dashboard: one row per subscription with quota left, reset time, pace, burn rate and status, and a divider above the throttled ones](docs/screenshots/dashboard.png)
 
@@ -58,15 +60,15 @@ re-reads the full usage history.
 ## Usage
 
 ```sh
-ai-pace-rust                  # live dashboard on a terminal
-ai-pace-rust --once           # one frame, then exit
-ai-pace-rust --details        # every window, with absolute reset times
-ai-pace-rust --json           # full machine state
-ai-pace-rust --model editor   # the model to use for a role
-ai-pace-rust --plain          # ASCII, no colour (NO_COLOR also works)
+quotarev                  # live dashboard on a terminal
+quotarev --once           # one frame, then exit
+quotarev --details        # every window, with absolute reset times
+quotarev --json           # full machine state
+quotarev --model editor   # the model to use for a role
+quotarev --plain          # ASCII, no colour (NO_COLOR also works)
 ```
 
-`ai-pace-rust --help` lists every flag. [`docs/ai-pace-rust.md`](docs/ai-pace-rust.md)
+`quotarev --help` lists every flag. [`docs/quotarev.md`](docs/quotarev.md)
 covers the caches, environment variables and exit codes.
 
 ## Build and install
@@ -75,16 +77,16 @@ Needs Linux, a Rust toolchain and a C compiler for the bundled SQLite. It was
 developed on Rust 1.99.1. Live quota also needs `quota-axi` on your `PATH`.
 
 ```sh
-git clone https://github.com/Kevin-Mok/ai-pace-rust
-cd ai-pace-rust
-scripts/ai-pace-rust-build
+git clone https://github.com/Kevin-Mok/quotarev
+cd quotarev
+scripts/quotarev-build
 ```
 
-The script builds a release binary and installs it to `~/.local/bin/ai-pace-rust`.
-To uninstall, delete that file and `~/.cache/ai-pace-rust`.
+The script builds a release binary and installs it to `~/.local/bin/quotarev`.
+To uninstall, delete that file and `~/.cache/quotarev`.
 
-Keep the checkout if you want live reload. Set `AI_PACE_RUST_RELOAD=0` to turn it
-off, or `AI_PACE_RUST_SRC` to point it at another checkout.
+Keep the checkout if you want live reload. Set `QUOTAREV_RELOAD=0` to turn it
+off, or `QUOTAREV_SRC` to point it at another checkout.
 
 ## How it stays fast
 
@@ -108,7 +110,7 @@ quota-axi (every 30 s)      OpenCode SQLite, Claude JSONL
 Measured on 2026-12-23 on a 12-core desktop that was also running a browser and
 other apps, 10 runs each:
 
-| Check | ai-pace-rust | Python `ai-pace` | Budget | Result |
+| Check | quotarev | Python `ai-pace` | Budget | Result |
 | --- | --- | --- | --- | --- |
 | `--json`, warm cache | 51.4 ms | 5.68 s | 60 ms | pass |
 | `--json`, usage cache removed | 55.6 ms | 5.43 s | 600 ms | pass |
@@ -120,7 +122,7 @@ column includes its own quota fetch, which the Rust version serves from a snapsh
 up to 60 seconds old. The first `--watch` frame is a loading message, not the full
 table.
 
-`scripts/ai-pace-rust-bench` checks these budgets and exits 1 if one fails. It also
+`scripts/quotarev-bench` checks these budgets and exits 1 if one fails. It also
 times the Python original, so it needs `ai-pace`, `hyperfine` and `jq` installed.
 
 ## Tests
@@ -153,7 +155,7 @@ hashes in those records refer to that repository.
   providers' quota APIs itself.
 - **Commands that write config are locked.** `--apply`, `--revert`,
   `--route-opencode` and live `--sync-if-due` stop with an error unless
-  `AI_PACE_RUST_HOME` is set.
+  `QUOTAREV_HOME` is set.
 - **The Python original has moved on.** The fixtures match the version recorded in
   `tests/golden/BASELINE.json`, not the latest one.
 - Developed and tested on Linux only.

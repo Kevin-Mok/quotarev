@@ -1,7 +1,7 @@
 //! RED-first tests for live source reload: a newer source file triggers the
 //! repo build script, and the monitor hands back the installed binary argv.
 
-use ai_pace_rust::reload::{newest_source_mtime, ReloadMonitor, ReloadPlan};
+use quotarev::reload::{newest_source_mtime, ReloadMonitor, ReloadPlan};
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -26,7 +26,7 @@ fn temp_root(tag: &str) -> PathBuf {
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let dir = std::env::temp_dir().join(format!("ai-pace-rust-reload-{tag}-{nanos}"));
+    let dir = std::env::temp_dir().join(format!("quotarev-reload-{tag}-{nanos}"));
     fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -51,9 +51,9 @@ fn fake_repo(tag: &str) -> (PathBuf, PathBuf) {
     );
     // Keep a decoy newer file in target/: it must never trigger a reload.
     write(&repo.join("target/release/stamp"), "x\n");
-    let install = root.join(".local/bin/ai-pace-rust");
+    let install = root.join(".local/bin/quotarev");
     write(&install, "#!/bin/sh\nexit 0\n");
-    let script = repo.join("scripts/ai-pace-rust-build");
+    let script = repo.join("scripts/quotarev-build");
     write(
         &script,
         &format!(
@@ -128,7 +128,7 @@ fn monitor_builds_then_hands_back_the_installed_binary_with_the_same_argv() {
 
 #[test]
 fn reload_env_flag_turns_the_monitor_off() {
-    use ai_pace_rust::paths::Paths;
+    use quotarev::paths::Paths;
 
     let (repo, _install) = fake_repo("env");
     let home = repo.parent().unwrap();
@@ -151,9 +151,9 @@ fn reload_env_flag_turns_the_monitor_off() {
     // `fake_repo` already installs under `home/.local/bin`, matching
     // `from_paths`.
     // The bench script runs this suite with reload already disabled.
-    std::env::remove_var("AI_PACE_RUST_RELOAD");
+    std::env::remove_var("QUOTAREV_RELOAD");
     assert!(ReloadPlan::from_paths(&paths).is_some());
-    std::env::set_var("AI_PACE_RUST_RELOAD", "0");
+    std::env::set_var("QUOTAREV_RELOAD", "0");
     assert!(ReloadPlan::from_paths(&paths).is_none());
-    std::env::remove_var("AI_PACE_RUST_RELOAD");
+    std::env::remove_var("QUOTAREV_RELOAD");
 }
