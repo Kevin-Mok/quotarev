@@ -65,7 +65,8 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 GOLDEN = Path(__file__).resolve().parent
-REPO = GOLDEN.parents[2]
+# The Python original lives in the dotfiles checkout, not in this repo.
+REPO = Path(os.environ.get("AI_PACE_PY_ROOT", Path.home() / "linux-config"))
 SCRIPT = REPO / "dot_local" / "bin" / "executable_ai-pace"
 OUT = GOLDEN / "write_cases.jsonl"
 TORONTO = ZoneInfo("America/Toronto")

@@ -35,7 +35,8 @@ from zoneinfo import ZoneInfo
 
 GOLDEN = Path(__file__).resolve().parent
 CRATE = GOLDEN.parents[1]
-ROOT = GOLDEN.parents[2]
+# The Python original lives in the dotfiles checkout, not in this repo.
+ROOT = Path(os.environ.get("AI_PACE_PY_ROOT", Path.home() / "linux-config"))
 SPEC = ROOT / "dot_local/bin/executable_ai-pace"
 PYTHON_SOURCES = (
     "dot_local/bin/executable_ai-pace",
